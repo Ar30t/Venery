@@ -167,8 +167,10 @@ def test_viewer_cannot_read_connectors(client):
 
 
 def _stub_scan_prereqs(monkeypatch):
-    monkeypatch.setattr(scan_manager, "_validate_prerequisites", lambda: None)
-    monkeypatch.setattr(scan_manager, "_ensure_runtime_ready", lambda: None)
+    # Patch the class, not the shared instance: undoing an instance patch leaves the real
+    # method set on the instance, where it hides class-level stubs in later tests.
+    monkeypatch.setattr(type(scan_manager), "_validate_prerequisites", lambda _self: None)
+    monkeypatch.setattr(type(scan_manager), "_ensure_runtime_ready", lambda _self: None)
     return scan_manager
 
 
