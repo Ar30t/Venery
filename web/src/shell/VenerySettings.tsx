@@ -24,8 +24,8 @@ const STATUS_LABEL: Record<CardStatus, string> = {
   configured: "Configured",
 };
 
-// Topbar is 58px (shell.css --vn-topbar-h); offset scroll-spy + jump anchors below it.
-const TOPBAR_OFFSET = 72;
+// Topbar is 64px (shell.css --vn-topbar-h); offset scroll-spy + jump anchors below it.
+const TOPBAR_OFFSET = 78;
 
 export default function VenerySettings() {
   const [penthoundLlm, setPenthoundLlm] = useState("");
@@ -206,7 +206,7 @@ export default function VenerySettings() {
   const activeAnchor = spy ?? anchors[0];
 
   return (
-    <section className="card settings-page vn-settings">
+    <section className="settings-page vn-settings">
 
       <header className="settings-header settings-animate settings-animate--1">
         <div className="settings-header__top">

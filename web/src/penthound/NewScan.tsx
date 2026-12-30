@@ -108,7 +108,7 @@ export default function NewScan() {
       <header className="page-header page-animate page-animate--1">
         <div className="page-header__main">
           <Link to="/penthound" className="page-back">
-            ← Dashboard
+            ← Scans
           </Link>
           <h1>New scan</h1>
           <p>Launch an agent-driven penetration test. Only scan targets you are authorized to test.</p>

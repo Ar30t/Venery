@@ -1,9 +1,5 @@
 /* Homepage: what is open, how bad it is, what ran last. */
 
-.home h1 {
-  word-spacing: 0.08em; /* keeps "1 critical" from closing up at this tracking */
-}
-
 .home-notice {
   margin: 0 0 1.25rem;
   padding: 0.7rem 1rem;
@@ -166,7 +162,7 @@
 .home-score strong {
   color: var(--text);
   font-size: 2.4rem;
-  font-weight: 700;
+  font-weight: 550;
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;

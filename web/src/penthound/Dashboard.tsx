@@ -3,6 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, ScanSummary } from "../api";
 import { confirmDialog } from "../components/ConfirmDialog";
 import { DELETE_SCAN_CONFIRM } from "./deleteScan";
+import StatCard from "../components/StatCard";
+import {
+  GlyphArrow,
+  GlyphCheck,
+  GlyphDoc,
+  GlyphGlobe,
+  GlyphPulse,
+  GlyphTarget,
+} from "../shell/glyphs";
 import { useCountUp } from "../shell/useCountUp";
 import "./penthound.css";
 
@@ -27,12 +36,11 @@ function isActiveStatus(status: string) {
 
 function DashboardSkeleton() {
   return (
-    <div className="scan-grid" aria-hidden>
+    <div aria-hidden>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="scan-card scan-card--skeleton">
+        <div key={i} className="scan-row scan-row--skeleton">
+          <span className="scan-row__icon" />
           <div className="skeleton skeleton--title" />
-          <div className="skeleton skeleton--line skeleton--short" />
-          <div className="skeleton skeleton--line" style={{ width: "40%" }} />
         </div>
       ))}
     </div>
@@ -173,22 +181,10 @@ export default function Dashboard() {
 
       {!loading && !error && (
         <div className="stats-row page-animate page-animate--2">
-          <article className="stat-card">
-            <span className="stat-card__value">{totalN}</span>
-            <span className="stat-card__label">Total runs</span>
-          </article>
-          <article className="stat-card stat-card--accent">
-            <span className="stat-card__value">{runningN}</span>
-            <span className="stat-card__label">Active</span>
-          </article>
-          <article className="stat-card">
-            <span className="stat-card__value">{completedN}</span>
-            <span className="stat-card__label">Completed</span>
-          </article>
-          <article className="stat-card stat-card--findings">
-            <span className="stat-card__value">{findingsN}</span>
-            <span className="stat-card__label">Findings</span>
-          </article>
+          <StatCard label="Active scans" value={runningN} icon={<GlyphPulse />} />
+          <StatCard label="Completed" value={completedN} icon={<GlyphCheck />} />
+          <StatCard label="Total runs" value={totalN} icon={<GlyphTarget />} />
+          <StatCard label="Findings" value={findingsN} icon={<GlyphDoc />} />
         </div>
       )}
 
@@ -196,7 +192,7 @@ export default function Dashboard() {
         <div className="page-alert page-alert--error page-animate">{error}</div>
       )}
 
-      <section className="card page-card page-animate page-animate--3">
+      <section className="card scan-list page-animate page-animate--3">
         <div className="page-card__toolbar">
           <div className="page-card__title-group">
             <h2 className="page-card__title">Recent runs</h2>
@@ -236,7 +232,9 @@ export default function Dashboard() {
           <DashboardSkeleton />
         ) : filtered.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state__icon">◎</div>
+            <div className="empty-state__icon">
+              <GlyphTarget />
+            </div>
             <h3>{scans.length === 0 ? "No scans yet" : "No matching scans"}</h3>
             <p>
               {scans.length === 0
@@ -248,91 +246,86 @@ export default function Dashboard() {
             </Link>
           </div>
         ) : (
-          <div className="scan-grid">
-            {filtered.map((s, index) => (
-              <Link
-                key={s.id}
-                to={`/scan/${s.id}`}
-                className="scan-card page-animate"
-                style={{ animationDelay: `${0.05 + index * 0.04}s` }}
-              >
-                <div className="scan-card__top">
-                  <span className="scan-card__name">{s.run_name || s.id}</span>
-                  <div className="scan-card__badges">
-                    {s.rerun && (
-                      <span className="scan-card__badge scan-card__badge--rerun">Rerun</span>
-                    )}
-                    <span className={`status-badge status-${s.status}`}>
-                      {statusLabel(s.status)}
-                    </span>
-                  </div>
-                </div>
-                <div className="scan-card__meta">
-                  <span>
-                    <strong>{s.finding_count ?? 0}</strong> findings
+          <div>
+            {filtered.map((s) => (
+              <Link key={s.id} to={`/scan/${s.id}`} className="scan-row">
+                <span className="scan-row__icon">
+                  <GlyphGlobe />
+                </span>
+                <div className="scan-row__main">
+                  <span className="scan-row__name" title={s.run_name || s.id}>
+                    {s.run_name || s.id}
                   </span>
-                  {s.prior_finding_count != null && s.prior_finding_count > 0 && (
-                    <span className="scan-card__validation">
-                      {s.prior_validated_count ?? 0}/{s.prior_finding_count} validated
-                    </span>
-                  )}
-                  {s.parent_run_id && (
-                    <span className="scan-card__parent">
-                      ↳ parent:{" "}
-                      {/* A navigate button, not a nested <Link> — an <a> inside the
-                          card's <a> is invalid HTML and behaves unpredictably. */}
-                      <button
-                        type="button"
-                        className="scan-card__parent-link"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          navigate(`/scan/${s.parent_run_id}`);
-                        }}
-                      >
-                        {s.parent_run_id}
-                      </button>
-                    </span>
-                  )}
-                  {s.start_time && (
-                    <span className="scan-card__time">
-                      {new Date(s.start_time).toLocaleString(undefined, {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
-                    </span>
-                  )}
-                </div>
-                <div className="scan-card__footer">
-                  <span className="scan-card__cta">Open scan →</span>
-                  {!isActiveStatus(s.status) && (
-                    <div className="scan-card__actions">
-                      {canRerunScan(s) && (
+                  <span className="scan-row__sub">
+                    {s.start_time && (
+                      <span>
+                        {new Date(s.start_time).toLocaleString(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    )}
+                    {s.rerun && <span className="scan-row__tag">Rerun</span>}
+                    {s.parent_run_id && (
+                      <span>
+                        of{" "}
+                        {/* A navigate button, not a nested <Link> — an <a> inside the
+                            row's <a> is invalid HTML and behaves unpredictably. */}
                         <button
                           type="button"
-                          className="scan-card__rerun btn btn-secondary btn--sm"
-                          title="Start rerun validation"
-                          disabled={rerunningId === s.id}
-                          onClick={(e) => void handleRerunScan(s.id, e)}
+                          className="scan-row__parent"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            navigate(`/scan/${s.parent_run_id}`);
+                          }}
                         >
-                          {rerunningId === s.id ? "Starting…" : "Rerun"}
+                          {s.parent_run_id}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="scan-card__delete btn btn-danger btn--sm"
-                        title="Delete scan"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          void handleDeleteScan(s.id);
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
+                      </span>
+                    )}
+                  </span>
                 </div>
+                <span className={`scan-row__status status-badge status-${s.status}`}>
+                  {statusLabel(s.status)}
+                </span>
+                <span className="scan-row__count">
+                  <strong>{s.finding_count ?? 0}</strong> findings
+                  {s.prior_finding_count != null && s.prior_finding_count > 0 && (
+                    <>
+                      <br />
+                      {s.prior_validated_count ?? 0}/{s.prior_finding_count} validated
+                    </>
+                  )}
+                </span>
+                <span className="scan-row__actions">
+                  {canRerunScan(s) && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn--sm"
+                      title="Start rerun validation"
+                      disabled={rerunningId === s.id}
+                      onClick={(e) => void handleRerunScan(s.id, e)}
+                    >
+                      {rerunningId === s.id ? "Starting…" : "Rerun"}
+                    </button>
+                  )}
+                  {!isActiveStatus(s.status) && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn--sm scan-row__delete"
+                      title="Delete scan"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void handleDeleteScan(s.id);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </span>
+                <GlyphArrow />
               </Link>
             ))}
           </div>

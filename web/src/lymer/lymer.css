@@ -5,11 +5,10 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 0.18rem 0.5rem;
+  padding: 0.2rem 0.5rem;
   border-radius: var(--radius-xs);
-  color: var(--muted);
-  background: rgba(var(--ink-rgb), 0.12);
-  border: 1px solid rgba(var(--ink-rgb), 0.35);
+  color: var(--accent-strong);
+  background: rgba(var(--accent-rgb), 0.12);
 }
 
 .ly-form {
@@ -32,9 +31,11 @@
 }
 .ly-hero__intro { padding-top: 0.5rem; }
 .ly-hero__title {
-  font-size: clamp(1.7rem, 2.6vw, 2.6rem);
-  line-height: 1.08;
-  letter-spacing: -0.02em;
+  font-family: var(--font-serif);
+  font-size: clamp(1.8rem, 2.8vw, 2.6rem);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
   margin: 0 0 0.85rem;
   text-wrap: balance;
 }
@@ -397,9 +398,8 @@
 }
 
 .ly-posture__risk-value {
-  font-size: 2.1rem;
-  font-weight: 700;
-  font-family: var(--font-mono);
+  font-size: 2.2rem;
+  font-weight: 550;
   line-height: 1;
   color: var(--accent);
 }
@@ -423,7 +423,7 @@
   padding: 1.1rem 1.25rem;
   border-radius: var(--radius);
   border: 1px solid var(--hairline);
-  background: var(--glass);
+  background: var(--surface);
 }
 
 .ly-posture__verdict {
@@ -482,7 +482,6 @@
 
 .ly-posture__arch strong {
   color: var(--text);
-  font-family: var(--font-mono);
 }
 
 @media (max-width: 640px) {
@@ -792,8 +791,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
-  background: rgba(var(--ink-rgb), 0.1);
-  border: 1px solid rgba(var(--ink-rgb), 0.25);
+  background: var(--surface-2);
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-xs);
   white-space: nowrap;
@@ -801,9 +799,8 @@
 
 .ly-threat__component {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   color: var(--muted);
-  font-family: var(--font-mono);
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -890,17 +887,6 @@
    cascade without editing the shared file.
    ---------------------------------------------------------------------------- */
 
-/* The shared .stat-card / .filter-pill hovers hardcode root crimson, which is
-   off-brand on this cyan surface — retint them to the active accent. */
-.ly-scope .stat-card:hover {
-  border-color: rgba(var(--accent-rgb), 0.3);
-}
-
-.ly-scope .filter-pill:hover {
-  color: var(--text);
-  border-color: rgba(var(--accent-rgb), 0.4);
-}
-
 /* Keyboard focus ring for every custom interactive element in the module —
    App.css only styles input/select/textarea focus, leaving these invisible. */
 .ly-scope .ly-method:focus-visible,
@@ -920,14 +906,6 @@
 /* Larger hit area on the small pill controls (was well under guideline). */
 .ly-scope .filter-pill {
   min-height: 32px;
-}
-
-/* Critical pill was red-on-red and the least legible — lift the text and add a
-   hairline border so it reads as the most severe, not the least. */
-.ly-scope .finding-severity-pill.severity-critical {
-  color: var(--sev-critical);
-  background: var(--sev-critical-bg);
-  border: 1px solid rgba(var(--sev-critical-rgb), 0.4);
 }
 
 /* ── Motion & material polish (additive) ── */
@@ -1272,7 +1250,7 @@
   border-bottom: 1px solid var(--hairline);
 }
 .ly-cov-table__corner { width: 38%; }
-.ly-cov-table__rowhead {
+.ly-cov-table .ly-cov-table__rowhead {
   text-align: left;
   font-weight: 500;
   color: var(--text);

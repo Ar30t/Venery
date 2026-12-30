@@ -3,6 +3,44 @@
 // already recognizes from the top navigation (previously Settings used crude 2-letter
 // text monograms, breaking coherence). 24×24, 1.6 stroke, currentColor, decorative.
 
+// Venery mark: a V with antlers.
+export function BrandMark({ size = 30 }: { size?: number }) {
+  return (
+    <svg className="brand-mark" viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden>
+      <path
+        d="M6 5v8l10 14L26 13V5M6 10 2 6m4 7 5-5m15 2 4-4m-4 7-5-5"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function LineGlyph({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden>
+      <path d={d} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export const GlyphGrid = () => <LineGlyph d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" />;
+export const GlyphSearch = () => <LineGlyph d="M20 20l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0" />;
+export const GlyphShield = () => (
+  <LineGlyph d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6" />
+);
+export const GlyphPulse = () => <LineGlyph d="M2 12h5l3-8 4 16 3-8h5" />;
+export const GlyphCheck = () => <LineGlyph d="m5 12 4 4L19 6" />;
+export const GlyphArrow = () => <LineGlyph d="m9 5 7 7-7 7" />;
+export const GlyphGlobe = () => (
+  <LineGlyph d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18" />
+);
+export const GlyphEye = () => (
+  <LineGlyph d="M2 12c5-9 15-9 20 0-5 9-15 9-20 0m13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0" />
+);
+
 export function GlyphGear() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden>

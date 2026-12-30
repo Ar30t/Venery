@@ -927,7 +927,7 @@ export default function ScanPage() {
       <header className="page-header page-header--scan page-animate page-animate--1">
         <div className="page-header__main">
           <Link to="/penthound" className="page-back">
-            ← Dashboard
+            ← Scans
           </Link>
           <h1>
             <span className="page-header__title">{displayName}</span>

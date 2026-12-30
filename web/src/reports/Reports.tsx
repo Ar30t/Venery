@@ -9,6 +9,8 @@ import {
 } from "../api";
 import { useCountUp } from "../shell/useCountUp";
 import SeverityPill from "../components/SeverityPill";
+import StatCard from "../components/StatCard";
+import { GlyphCheck, GlyphDoc, GlyphEye, GlyphWarning } from "../shell/glyphs";
 import { useModalA11y } from "../components/useModalA11y";
 import "./reports.css";
 
@@ -354,22 +356,10 @@ export default function Reports() {
           ))
         ) : (
           <>
-            <div className="stat-card stat-card--accent">
-              <span className="stat-card__value">{totalN}</span>
-              <span className="stat-card__label">Total findings</span>
-            </div>
-            <div className="stat-card stat-card--findings">
-              <span className="stat-card__value">{critHighN}</span>
-              <span className="stat-card__label">Critical / High</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-card__value">{predictedN}</span>
-              <span className="stat-card__label">Predicted</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-card__value">{confirmedN}</span>
-              <span className="stat-card__label">Confirmed</span>
-            </div>
+            <StatCard label="Total findings" value={totalN} icon={<GlyphDoc />} />
+            <StatCard label="Critical and high" value={critHighN} icon={<GlyphWarning />} />
+            <StatCard label="Predicted" value={predictedN} icon={<GlyphEye />} />
+            <StatCard label="Confirmed" value={confirmedN} icon={<GlyphCheck />} />
           </>
         )}
       </div>

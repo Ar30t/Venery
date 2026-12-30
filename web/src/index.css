@@ -1,123 +1,123 @@
-/* Venery Security: "Slate" theme. Neutral greys, one blue accent, flat surfaces.
+/* Venery Security theme. Sage canvas, forest-green accent, white panels.
    Colours live only here. `data-mode` on <html> is resolved from the saved
    preference or the OS setting (index.html before first paint, then shell/theme.ts). */
 :root {
   color-scheme: light;
 
-  --bg: #f4f5f7;
+  --bg: #f7f8f5;
   --surface: #ffffff;
-  --surface-2: #eef0f4;
-  --border: #d9dce1;
-  --border-strong: #b4bac5;
-  --text: #1b1f27;
-  --muted: #535b69;
-  --muted-dim: #656d7b;
+  --surface-2: #eff2ed;
+  --border: #e0e6df;
+  --border-strong: #c5d0c5;
+  --text: #20322e;
+  --muted: #586860;
+  --muted-dim: #5f6f67;
   /* Ink for faint overlays (hover rows, code chips): dark on light, light on dark. */
-  --ink-rgb: 27, 31, 39;
+  --ink-rgb: 32, 50, 46;
   --field: #ffffff;
-  --scrim: rgba(20, 24, 32, 0.45);
+  --scrim: rgba(12, 25, 29, 0.45);
 
-  --accent: #2457d6;
-  --accent-hover: #1c49b8;
-  --accent-strong: #1c49b8;
-  --accent-rgb: 36, 87, 214;
+  --accent: #176b50;
+  --accent-hover: #10533d;
+  --accent-strong: #225b3f;
+  --accent-rgb: 23, 107, 80;
   --on-accent: #ffffff;
 
   /* Text colours pass 4.5:1 on the surface and on their own tint. */
-  --success: #17704a;
-  --success-rgb: 23, 112, 74;
-  --danger: #b3261e;
-  --danger-rgb: 179, 38, 30;
-  --warning: #7d5700;
-  --warning-rgb: 125, 87, 0;
+  --success: #176b50;
+  --success-rgb: 23, 107, 80;
+  --danger: #a5362f;
+  --danger-rgb: 165, 54, 47;
+  --warning: #83530f;
+  --warning-rgb: 131, 83, 15;
 
-  --sev-critical: #ad1236;
-  --sev-critical-rgb: 173, 18, 54;
-  --sev-high: #a84300;
-  --sev-high-rgb: 168, 67, 0;
-  --sev-medium: #755500;
-  --sev-medium-rgb: 117, 85, 0;
-  --sev-low: #17704a;
-  --sev-low-rgb: 23, 112, 74;
-  --sev-info: #4a6080;
-  --sev-info-rgb: 74, 96, 128;
+  --sev-critical: #a5362f;
+  --sev-critical-rgb: 165, 54, 47;
+  --sev-high: #83530f;
+  --sev-high-rgb: 131, 83, 15;
+  --sev-medium: #6b5589;
+  --sev-medium-rgb: 107, 85, 137;
+  --sev-low: #3d6184;
+  --sev-low-rgb: 61, 97, 132;
+  --sev-info: #586860;
+  --sev-info-rgb: 88, 104, 96;
   /* Bars and dots carry no text, so they can be brighter than the text shades. */
-  --sev-critical-fill: #cf1f49;
-  --sev-high-fill: #ee7420;
-  --sev-medium-fill: #e3b010;
-  --sev-low-fill: #2f9e6e;
-  --sev-info-fill: #8296b3;
+  --sev-critical-fill: #c0483f;
+  --sev-high-fill: #d9973a;
+  --sev-medium-fill: #9a83ba;
+  --sev-low-fill: #6b94bb;
+  --sev-info-fill: #a5b3aa;
 
-  --posture-a: #17804f;
-  --posture-b: #4d7c0f;
-  --posture-c: #946200;
-  --posture-d: #c2410c;
-  --posture-f: #b3261e;
+  --posture-a: #176b50;
+  --posture-b: #4b752a;
+  --posture-c: #8a5f10;
+  --posture-d: #b0522a;
+  --posture-f: #a5362f;
 
-  --shadow-sm: 0 1px 2px rgba(20, 24, 32, 0.06);
-  --shadow-md: 0 4px 14px rgba(20, 24, 32, 0.1);
-  --shadow-lg: 0 16px 40px rgba(20, 24, 32, 0.18);
+  --shadow-sm: 0 2px 6px rgba(36, 59, 43, 0.03);
+  --shadow-md: 0 8px 24px -10px rgba(38, 59, 46, 0.18);
+  --shadow-lg: 0 18px 50px -20px rgba(38, 59, 46, 0.35);
 }
 
 :root[data-mode="dark"] {
   color-scheme: dark;
 
-  --bg: #16181d;
-  --surface: #1e2127;
-  --surface-2: #282c34;
-  --border: #333842;
-  --border-strong: #4d5462;
-  --text: #eceef2;
-  --muted: #a5acb9;
-  --muted-dim: #929aa8;
-  --ink-rgb: 255, 255, 255;
-  --field: #16181d;
-  --scrim: rgba(0, 0, 0, 0.6);
+  --bg: #111b18;
+  --surface: #17231e;
+  --surface-2: #1d2b25;
+  --border: #2a3b30;
+  --border-strong: #455d4a;
+  --text: #e1ebe3;
+  --muted: #a0b2a6;
+  --muted-dim: #8fa296;
+  --ink-rgb: 225, 235, 227;
+  --field: #131e1a;
+  --scrim: rgba(5, 10, 8, 0.62);
 
-  --accent: #7da0ff;
-  --accent-hover: #97b4ff;
-  --accent-strong: #a6beff;
-  --accent-rgb: 125, 160, 255;
-  --on-accent: #0b1230;
+  --accent: #8acba1;
+  --accent-hover: #a5dbb8;
+  --accent-strong: #b2dcbc;
+  --accent-rgb: 138, 203, 161;
+  --on-accent: #10271a;
 
-  --success: #5fcf9b;
-  --success-rgb: 95, 207, 155;
-  --danger: #ff8a80;
-  --danger-rgb: 255, 138, 128;
-  --warning: #f0c35a;
-  --warning-rgb: 240, 195, 90;
+  --success: #8acba1;
+  --success-rgb: 138, 203, 161;
+  --danger: #f2aaa2;
+  --danger-rgb: 242, 170, 162;
+  --warning: #eac18a;
+  --warning-rgb: 234, 193, 138;
 
-  --sev-critical: #ff7f95;
-  --sev-critical-rgb: 255, 127, 149;
-  --sev-high: #ff9d5c;
-  --sev-high-rgb: 255, 157, 92;
-  --sev-medium: #f0c74f;
-  --sev-medium-rgb: 240, 199, 79;
-  --sev-low: #7fd1ae;
-  --sev-low-rgb: 127, 209, 174;
-  --sev-info: #a9bdd8;
-  --sev-info-rgb: 169, 189, 216;
-  --sev-critical-fill: #f4617b;
-  --sev-high-fill: #f58b45;
-  --sev-medium-fill: #e8bd42;
-  --sev-low-fill: #5dbb93;
-  --sev-info-fill: #8fa5c4;
+  --sev-critical: #f2aaa2;
+  --sev-critical-rgb: 242, 170, 162;
+  --sev-high: #eac18a;
+  --sev-high-rgb: 234, 193, 138;
+  --sev-medium: #ccb9ed;
+  --sev-medium-rgb: 204, 185, 237;
+  --sev-low: #a5c4e5;
+  --sev-low-rgb: 165, 196, 229;
+  --sev-info: #a0b2a6;
+  --sev-info-rgb: 160, 178, 166;
+  --sev-critical-fill: #e07a70;
+  --sev-high-fill: #dba458;
+  --sev-medium-fill: #a68fd0;
+  --sev-low-fill: #7aa3cd;
+  --sev-info-fill: #7d9184;
 
-  --posture-a: #5fcf9b;
-  --posture-b: #a9d65a;
-  --posture-c: #f0c35a;
-  --posture-d: #ff9d5c;
-  --posture-f: #ff8a80;
+  --posture-a: #8acba1;
+  --posture-b: #b4d08a;
+  --posture-c: #eac18a;
+  --posture-d: #eba585;
+  --posture-f: #f2aaa2;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-sm: none;
+  --shadow-md: 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 18px 50px -20px rgba(0, 0, 0, 0.8);
 }
 
 /* Shared by both modes. */
 :root {
   /* White label on solid red in both modes. */
-  --danger-solid: #b3261e;
+  --danger-solid: #a5362f;
 
   --glass: rgba(var(--ink-rgb), 0.03);
   --glass-strong: rgba(var(--ink-rgb), 0.05);
@@ -134,14 +134,16 @@
   --outcome-stopped: var(--success);
   --outcome-leaked: var(--danger);
 
-  --radius: 8px;
-  --radius-sm: 6px;
-  --radius-xs: 4px;
-  --radius-lg: 8px;
+  --radius: 12px;
+  --radius-sm: 7px;
+  --radius-xs: 5px;
+  --radius-lg: 13px;
 
-  --font-display: "Inter", system-ui, sans-serif;
-  --font-body: "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* System fonts only: the server or the viewer may be offline. */
+  --font-body: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Spacing scale (8pt-ish). */
   --space-1: 0.25rem;
@@ -180,7 +182,6 @@ html {
 body {
   margin: 0;
   font-family: var(--font-body);
-  letter-spacing: -0.011em;
   color: var(--text);
   min-height: 100vh;
   background: var(--bg);
@@ -219,6 +220,15 @@ select {
 code,
 pre {
   font-family: var(--font-mono);
+}
+
+/* Small caps-style label above a heading or a group. */
+.eyebrow {
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 /* Custom scrollbars */

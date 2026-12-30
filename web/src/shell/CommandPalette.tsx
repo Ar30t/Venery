@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { useModalA11y } from "../components/useModalA11y";
+import { GlyphSearch } from "./glyphs";
 
 type Command = { id: string; label: string; hint: string; to: string; keywords: string };
 
 // Static nav/action registry. Mirrors the router in App.tsx + the shell nav.
 const COMMANDS: Command[] = [
-  { id: "home", label: "Home", hint: "Suite overview", to: "/home", keywords: "landing posture overview start" },
+  { id: "home", label: "Overview", hint: "Findings, posture and scans", to: "/home", keywords: "home landing posture start" },
   { id: "penthound", label: "Penthound", hint: "Autonomous pentest", to: "/penthound", keywords: "scan pentest dashboard attack runs" },
   { id: "new-scan", label: "New scan", hint: "Start a pentest", to: "/scan/new", keywords: "run start pentest target penthound" },
   { id: "lymer", label: "Lymer", hint: "Threat modeling", to: "/lymer", keywords: "stride threat model design" },
@@ -115,7 +116,7 @@ export default function CommandPalette() {
       >
         <div className="cmdk-input-row">
           <span className="cmdk-input-icon" aria-hidden>
-            ⌕
+            <GlyphSearch />
           </span>
           <input
             ref={inputRef}

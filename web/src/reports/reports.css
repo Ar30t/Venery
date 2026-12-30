@@ -5,11 +5,10 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 0.18rem 0.5rem;
+  padding: 0.2rem 0.5rem;
   border-radius: var(--radius-xs);
-  color: var(--muted);
-  background: rgba(var(--ink-rgb), 0.12);
-  border: 1px solid rgba(var(--ink-rgb), 0.35);
+  color: var(--accent-strong);
+  background: rgba(var(--accent-rgb), 0.12);
 }
 
 .rep-updated {
@@ -65,9 +64,8 @@
 .rep-gauge__score {
   text-anchor: middle;
   fill: var(--text);
-  font-size: 30px;
-  font-weight: 700;
-  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: 600;
 }
 
 .rep-gauge__grade {
@@ -113,7 +111,6 @@
 
 .rep-changed__chip strong {
   color: var(--text);
-  font-family: var(--font-mono);
 }
 
 .rep-changed__chip--hot {
@@ -188,7 +185,6 @@
 
 .rep-chip strong {
   color: var(--text);
-  font-family: var(--font-mono);
 }
 
 /* Clickable source filter. */
@@ -249,7 +245,6 @@
 .rep-count {
   font-size: 0.78rem;
   font-weight: 600;
-  font-family: var(--font-mono);
   color: var(--muted);
   background: rgba(var(--ink-rgb), 0.05);
   border: 1px solid var(--hairline);
@@ -596,7 +591,7 @@
 /* ---- Toast (status change feedback) ---- */
 .rep-toast {
   position: fixed;
-  bottom: 1.5rem;
+  bottom: calc(1.5rem + var(--vn-bottom-nav, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;

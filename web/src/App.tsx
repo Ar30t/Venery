@@ -11,7 +11,6 @@ import {
 } from "react-router-dom";
 import Home from "./shell/Home";
 import VeneryShell from "./shell/VeneryShell";
-import { GlyphTarget } from "./shell/glyphs";
 import PageLoader from "./components/PageLoader";
 import { AuthProvider, RequireCapability, RequireModule, useAuth } from "./auth/AuthContext";
 import Login from "./auth/Login";
@@ -190,20 +189,25 @@ function ScanPageRoute() {
   return <ScanPage key={id} />;
 }
 
+const PENTHOUND_TABS = [
+  { to: "/penthound", label: "Scans" },
+  { to: "/scan/new", label: "New scan" },
+  { to: "/integrations", label: "Integrations" },
+];
+
 function PenthoundLayout() {
+  const { pathname } = useLocation();
+  // A scan's own page belongs to the Scans tab.
+  const current = PENTHOUND_TABS.find((t) => pathname.startsWith(t.to))?.to ?? "/penthound";
   return (
     <div className="app">
-      <header className="header">
-        <Link to="/penthound" className="header__title">
-          <GlyphTarget />
-          Penthound
-        </Link>
-        <nav>
-          <Link to="/penthound">Dashboard</Link>
-          <Link to="/scan/new">New scan</Link>
-          <Link to="/integrations">Integrations</Link>
-        </nav>
-      </header>
+      <nav className="subnav" aria-label="Penthound">
+        {PENTHOUND_TABS.map((t) => (
+          <Link key={t.to} to={t.to} aria-current={t.to === current ? "page" : undefined}>
+            {t.label}
+          </Link>
+        ))}
+      </nav>
       <main className="main">
         <Outlet />
       </main>

@@ -10,6 +10,8 @@ import {
 } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import SeverityPill from "../components/SeverityPill";
+import StatCard from "../components/StatCard";
+import { GlyphCheck, GlyphDoc, GlyphPulse, GlyphWarning } from "./glyphs";
 import "./home.css";
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
@@ -168,6 +170,7 @@ export default function Home() {
     <main className="main home">
       <header className="page-header">
         <div>
+          <span className="eyebrow">Overview</span>
           <h1>{headline(findings, firstRun)}</h1>
           <p>
             {firstRun
@@ -201,16 +204,22 @@ export default function Home() {
       {firstRun ? (
         <GetStarted hasModel={hasModel} />
       ) : (
-        <div className="home-grid">
-          {seesReports && (
-            <>
-              <FixFirst findings={findings} onRetry={refreshFindings} />
-              <PostureCard findings={findings} />
-            </>
-          )}
-          {seesScans && <RecentScans scans={scans} onRetry={refreshScans} />}
-          {seesReports && <Lifecycle findings={findings} />}
-        </div>
+        <>
+          <div className="stats-row">
+            {seesReports && <FindingStats findings={findings} />}
+            {seesScans && <ScanStats scans={scans} />}
+          </div>
+          <div className="home-grid">
+            {seesReports && (
+              <>
+                <FixFirst findings={findings} onRetry={refreshFindings} />
+                <PostureCard findings={findings} />
+              </>
+            )}
+            {seesScans && <RecentScans scans={scans} onRetry={refreshScans} />}
+            {seesReports && <Lifecycle findings={findings} />}
+          </div>
+        </>
       )}
     </main>
   );
@@ -234,6 +243,53 @@ function Skeleton({ rows }: { rows: number }) {
         <span key={i} className="skeleton" />
       ))}
     </div>
+  );
+}
+
+function FindingStats({ findings }: { findings: Load<Findings> }) {
+  const posture = ready(findings) ? findings.posture : null;
+  const { critical = 0, high = 0 } = posture?.by_severity ?? {};
+  return (
+    <>
+      <StatCard
+        label="Open findings"
+        value={posture?.active_findings ?? "—"}
+        note="Not yet fixed or ruled out"
+        icon={<GlyphDoc />}
+      />
+      <StatCard
+        label="Critical and high"
+        value={posture ? critical + high : "—"}
+        note="Fix these first"
+        icon={<GlyphWarning />}
+      />
+    </>
+  );
+}
+
+function ScanStats({ scans }: { scans: Load<ScanSummary[]> }) {
+  const list = ready(scans) ? scans : null;
+  const completed = list?.filter((s) => s.status === "completed").length;
+  const running = list?.filter(isRunning).length;
+  return (
+    <>
+      <StatCard
+        label="Active scans"
+        value={running ?? "—"}
+        note="Starting or running now"
+        icon={<GlyphPulse />}
+      />
+      <StatCard
+        label="Finished scans"
+        value={completed ?? "—"}
+        note={
+          list
+            ? `${list.length - (completed ?? 0) - (running ?? 0)} stopped early or failed`
+            : undefined
+        }
+        icon={<GlyphCheck />}
+      />
+    </>
   );
 }
 

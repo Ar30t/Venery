@@ -158,7 +158,7 @@ export default function Integrations() {
   }
 
   return (
-    <section className="card settings-page">
+    <section className="settings-page">
 
       <header className="settings-header settings-animate settings-animate--1">
         <div className="settings-header__top">
