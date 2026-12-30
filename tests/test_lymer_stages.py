@@ -126,16 +126,36 @@ async def test_model_threats_critique_merges_additively_and_dedupes(
     monkeypatch.setenv("PENTHOUND_LYMER_CRITIQUE_PASS", "true")
     _stub_primary(
         monkeypatch,
-        [{"title": "SQL injection", "component": "API", "stride": "Tampering",
-          "description": "a", "likelihood": "low", "impact": "medium"}],  # -> severity low
+        [
+            {
+                "title": "SQL injection",
+                "component": "API",
+                "stride": "Tampering",
+                "description": "a",
+                "likelihood": "low",
+                "impact": "medium",
+            }
+        ],  # -> severity low
     )
 
     async def fake_critique(*_args: object, **_kwargs: object) -> list[dict[str, object]]:
         return [
-            {"title": "SSRF", "component": "API", "stride": "Information Disclosure",
-             "description": "b", "likelihood": "high", "impact": "high"},  # NEW
-            {"title": "SQL Injection!", "component": "API", "stride": "Tampering",
-             "description": "c", "likelihood": "high", "impact": "high"},  # same stable_id
+            {
+                "title": "SSRF",
+                "component": "API",
+                "stride": "Information Disclosure",
+                "description": "b",
+                "likelihood": "high",
+                "impact": "high",
+            },  # NEW
+            {
+                "title": "SQL Injection!",
+                "component": "API",
+                "stride": "Tampering",
+                "description": "c",
+                "likelihood": "high",
+                "impact": "high",
+            },  # same stable_id
         ]
 
     monkeypatch.setattr(ot_stages, "critique_gaps", fake_critique)
@@ -186,9 +206,7 @@ async def test_model_threats_flag_off_skips_critique(monkeypatch: pytest.MonkeyP
 # P3: staged pipeline (decompose -> per-boundary enumerate -> chain)
 # --------------------------------------------------------------------------- #
 def _decomp(*zones: tuple[str, list[str]]) -> dict[str, object]:
-    comps = [
-        {"name": n, "kind": "process", "zone": zone} for zone, names in zones for n in names
-    ]
+    comps = [{"name": n, "kind": "process", "zone": zone} for zone, names in zones for n in names]
     return {
         "name": "S",
         "summary": "s",
@@ -224,17 +242,41 @@ async def test_staged_merges_boundaries_dedupes_and_chains(monkeypatch: pytest.M
     async def fake_enumerate(boundary: dict, _cfg_arg: object) -> dict[str, object]:
         if boundary["boundary"] == "App":
             return {
-                "threats": [{"title": "SQL injection", "component": "API", "stride": "Tampering",
-                             "description": "a", "likelihood": "low", "impact": "low"}],
+                "threats": [
+                    {
+                        "title": "SQL injection",
+                        "component": "API",
+                        "stride": "Tampering",
+                        "description": "a",
+                        "likelihood": "low",
+                        "impact": "low",
+                    }
+                ],
                 "not_applicable": [
                     {"component": "API", "stride": "Repudiation", "reason": "no writes"}
                 ],
             }
-        return {"threats": [
-            {"title": "SSRF", "component": "DB", "stride": "Information Disclosure",
-             "description": "b", "likelihood": "high", "impact": "high"},
-            {"title": "SQL Injection!", "component": "API", "stride": "Tampering",
-             "description": "c", "likelihood": "high", "impact": "high"}], "not_applicable": []}
+        return {
+            "threats": [
+                {
+                    "title": "SSRF",
+                    "component": "DB",
+                    "stride": "Information Disclosure",
+                    "description": "b",
+                    "likelihood": "high",
+                    "impact": "high",
+                },
+                {
+                    "title": "SQL Injection!",
+                    "component": "API",
+                    "stride": "Tampering",
+                    "description": "c",
+                    "likelihood": "high",
+                    "impact": "high",
+                },
+            ],
+            "not_applicable": [],
+        }
 
     seen: dict[str, object] = {}
 
@@ -312,10 +354,14 @@ async def test_staged_falls_back_to_single_call_on_empty_decompose(
         return {"threats": [], "not_applicable": []}
 
     async def fake_single(*_a: object) -> dict[str, object]:
-        return {"name": "S", "summary": "s",
-                "components": [{"name": "API", "kind": "process", "zone": "App"}],
-                "threats": [{"title": "fallback", "component": "API", "stride": "Spoofing",
-                             "description": "d"}]}
+        return {
+            "name": "S",
+            "summary": "s",
+            "components": [{"name": "API", "kind": "process", "zone": "App"}],
+            "threats": [
+                {"title": "fallback", "component": "API", "stride": "Spoofing", "description": "d"}
+            ],
+        }
 
     monkeypatch.setattr(ot_stages, "decompose", fake_decompose)
     monkeypatch.setattr(ot_stages, "enumerate_boundary", fake_enumerate)
@@ -337,8 +383,12 @@ async def test_staged_skips_a_failing_boundary(monkeypatch: pytest.MonkeyPatch) 
     async def fake_enumerate(boundary: dict, _cfg_arg: object) -> dict[str, object]:
         if boundary["boundary"] == "Data":
             raise RuntimeError("boom")
-        return {"threats": [{"title": "ok", "component": "API", "stride": "Spoofing",
-                             "description": "d"}], "not_applicable": []}
+        return {
+            "threats": [
+                {"title": "ok", "component": "API", "stride": "Spoofing", "description": "d"}
+            ],
+            "not_applicable": [],
+        }
 
     async def fake_chain(*_a: object, **_k: object) -> list[dict[str, object]]:
         return []

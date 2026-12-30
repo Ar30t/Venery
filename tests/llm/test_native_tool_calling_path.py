@@ -32,7 +32,7 @@ def _make_llm(native: bool, monkeypatch):
 def test_build_args_includes_tools_when_native(monkeypatch):
     llm = _make_llm(True, monkeypatch)
     args = llm._build_completion_args([{"role": "user", "content": "hi"}])
-    assert "tools" in args and args["tools"], "native mode must pass tool schemas"
+    assert args.get("tools"), "native mode must pass tool schemas"
     assert args["tool_choice"] == "auto"
     names = {t["function"]["name"] for t in args["tools"]}
     assert "terminal_execute" in names
@@ -71,7 +71,11 @@ def test_extract_native_tool_calls_parses_json_arguments(monkeypatch):
     )
     calls = llm._extract_native_tool_calls(built)
     assert calls == [
-        {"id": "call-abc", "toolName": "terminal_execute", "args": {"command": "id", "timeout": "10"}}
+        {
+            "id": "call-abc",
+            "toolName": "terminal_execute",
+            "args": {"command": "id", "timeout": "10"},
+        }
     ]
 
 
@@ -79,9 +83,7 @@ def test_extract_native_tool_calls_bad_json_yields_empty_args(monkeypatch):
     llm = _make_llm(True, monkeypatch)
     built = SimpleNamespace(
         choices=[
-            SimpleNamespace(
-                message=SimpleNamespace(tool_calls=[_tool_call("think", "not json")])
-            )
+            SimpleNamespace(message=SimpleNamespace(tool_calls=[_tool_call("think", "not json")]))
         ]
     )
     calls = llm._extract_native_tool_calls(built)
@@ -90,9 +92,7 @@ def test_extract_native_tool_calls_bad_json_yields_empty_args(monkeypatch):
 
 def test_extract_native_tool_calls_none_when_no_calls(monkeypatch):
     llm = _make_llm(True, monkeypatch)
-    built = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=None))]
-    )
+    built = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=None))])
     assert llm._extract_native_tool_calls(built) == []
     assert llm._extract_native_tool_calls(None) == []
 
@@ -147,7 +147,9 @@ async def test_stream_builds_invocations_from_native_tool_calls(monkeypatch):
     async for r in llm._stream([{"role": "user", "content": "go"}]):
         final = r
 
-    assert final.tool_invocations == [{"toolName": "terminal_execute", "args": {"command": "whoami"}}]
+    assert final.tool_invocations == [
+        {"toolName": "terminal_execute", "args": {"command": "whoami"}}
+    ]
     assert final.tool_calls_raw == [
         {"id": "call-x", "toolName": "terminal_execute", "args": {"command": "whoami"}}
     ]
@@ -163,11 +165,27 @@ def test_tool_calls_from_chunks_reassembles_fragments(monkeypatch):
     arguments concatenated across chunks)."""
     llm = _make_llm(True, monkeypatch)
     chunks = [
-        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
-            content="", tool_calls=[_tc_delta(0, id="call-1", name="terminal_execute",
-                                              arguments='{"comm')]))]),
-        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
-            content="", tool_calls=[_tc_delta(0, arguments='and": "id"}')]))]),
+        SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(
+                        content="",
+                        tool_calls=[
+                            _tc_delta(0, id="call-1", name="terminal_execute", arguments='{"comm')
+                        ],
+                    )
+                )
+            ]
+        ),
+        SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(
+                        content="", tool_calls=[_tc_delta(0, arguments='and": "id"}')]
+                    )
+                )
+            ]
+        ),
     ]
     calls = llm._tool_calls_from_chunks(chunks)
     assert calls == [{"id": "call-1", "toolName": "terminal_execute", "args": {"command": "id"}}]
@@ -179,19 +197,39 @@ async def test_stream_survives_chunk_builder_failure(monkeypatch):
     fail — usage stats are skipped and tool calls are recovered from the raw chunk deltas."""
     llm = _make_llm(True, monkeypatch)
 
-    tc_chunk = SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
-        content="I'll run it.",
-        tool_calls=[_tc_delta(0, id="call-z", name="terminal_execute",
-                              arguments='{"command": "whoami"}')]))], usage=None)
+    tc_chunk = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                delta=SimpleNamespace(
+                    content="I'll run it.",
+                    tool_calls=[
+                        _tc_delta(
+                            0,
+                            id="call-z",
+                            name="terminal_execute",
+                            arguments='{"command": "whoami"}',
+                        )
+                    ],
+                )
+            )
+        ],
+        usage=None,
+    )
 
     class _Stream:
-        def __init__(self): self._items = [tc_chunk]
-        def __aiter__(self): return self
+        def __init__(self):
+            self._items = [tc_chunk]
+
+        def __aiter__(self):
+            return self
+
         async def __anext__(self):
-            if not self._items: raise StopAsyncIteration
+            if not self._items:
+                raise StopAsyncIteration
             return self._items.pop(0)
 
-    async def _fake_acompletion(**_k): return _Stream()
+    async def _fake_acompletion(**_k):
+        return _Stream()
 
     def _boom(_chunks):
         raise Exception("Error building chunks for logging/streaming usage calculation")
@@ -205,5 +243,7 @@ async def test_stream_survives_chunk_builder_failure(monkeypatch):
         final = r
 
     # turn did not raise; tool call recovered from raw deltas despite builder failure
-    assert final.tool_invocations == [{"toolName": "terminal_execute", "args": {"command": "whoami"}}]
+    assert final.tool_invocations == [
+        {"toolName": "terminal_execute", "args": {"command": "whoami"}}
+    ]
     assert final.tool_calls_raw[0]["id"] == "call-z"

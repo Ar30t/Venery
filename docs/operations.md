@@ -156,6 +156,11 @@ This is a security tool; treat its own posture seriously.
 - **Audit log.** Once auth is on, every state-changing request and every denial is
   logged to stdout and `audit/audit.jsonl` (under `PENTHOUND_DATA_DIR` if set), and
   shown under **Settings → Access**. Request bodies are never logged.
+- **Repository and local targets are restricted.** Repositories must be `http(s)` or
+  `git@host:…` URLs. The Git PAT goes only to `PENTHOUND_GIT_HOSTS`, and any other host
+  must resolve to a public address. Local directories can't be scanned until you set
+  `PENTHOUND_LOCAL_CODE_ROOT`; keep credentials out of that directory, because its
+  contents are copied into the sandbox. See [Configuration](configuration.md).
 - **CORS is permissive**: `allow_origins=["*"]` with `allow_credentials=True`.
   Terminate TLS at the ingress and keep the service on a trusted network. The shipped
   Ingress basic-auth annotations are commented out *and* nginx-flavoured on a Traefik

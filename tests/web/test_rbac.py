@@ -114,8 +114,14 @@ def test_role_validation_rejects_bad_name_and_caps(tmp_path):
 def test_build_principal_unions_and_expands(tmp_path):
     store = RoleStore(tmp_path / "r.json")
     store.create("dual", "Dual", ["penthound:*", "reports:read"])
-    p = build_principal(subject="u1", display_name="U1", email="u@x.io",
-                        role_names=["dual", "ghost"], source="oidc", store=store)
+    p = build_principal(
+        subject="u1",
+        display_name="U1",
+        email="u@x.io",
+        role_names=["dual", "ghost"],
+        source="oidc",
+        store=store,
+    )
     assert p.roles == ("dual",)  # unknown role dropped
     assert p.has("penthound:run")
     assert p.has("reports:read")
@@ -166,8 +172,14 @@ def test_create_key_rejects_unknown_role(tmp_path):
 
 
 def test_require_allows_and_denies():
-    p = build_principal(subject="u", display_name="u", email=None,
-                        role_names=["viewer"], source="oidc", store=role_store)
+    p = build_principal(
+        subject="u",
+        display_name="u",
+        email=None,
+        role_names=["viewer"],
+        source="oidc",
+        store=role_store,
+    )
     assert require("penthound:read")(principal=p) is p
     with pytest.raises(HTTPException) as exc:
         require("penthound:run")(principal=p)
@@ -175,8 +187,14 @@ def test_require_allows_and_denies():
 
 
 def test_require_admin_denies_non_admin():
-    p = build_principal(subject="u", display_name="u", email=None,
-                        role_names=["operator"], source="oidc", store=role_store)
+    p = build_principal(
+        subject="u",
+        display_name="u",
+        email=None,
+        role_names=["operator"],
+        source="oidc",
+        store=role_store,
+    )
     with pytest.raises(HTTPException):
         require_admin(principal=p)
 
@@ -214,10 +232,15 @@ def test_requires_credential_once_configured(monkeypatch):
 
 def test_admin_can_create_role_and_key_via_api():
     client = _client()  # unconfigured → caller is local admin
-    r = client.post("/api/auth/roles", json={
-        "name": "scanops", "label": "Scan Ops",
-        "capabilities": ["penthound:read", "penthound:run"], "description": "",
-    })
+    r = client.post(
+        "/api/auth/roles",
+        json={
+            "name": "scanops",
+            "label": "Scan Ops",
+            "capabilities": ["penthound:read", "penthound:run"],
+            "description": "",
+        },
+    )
     assert r.status_code == 200
     assert r.json()["name"] == "scanops"
 

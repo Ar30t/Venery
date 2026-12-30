@@ -200,10 +200,16 @@ RETRY / BEST-OF-N (any criterion, essential for races): a race is probabilistic,
       <parameter name="control_script_code" type="string" required="false">
         <description>Optional benign baseline script for differential verification. When provided, the platform runs it BEFORE poc_script_code so a success_criterion of type "differential" (or time_delta) can require the attack to diverge from this control. Use the same language/shape as poc_script_code but with a harmless/non-malicious input (e.g. a valid id instead of an injection payload, or a normal request instead of the attack request). This is the single strongest way to rule out false positives.</description>
       </parameter>
+      <parameter name="capabilities_gained" type="string" required="false">
+        <description>Optional comma-separated capabilities this confirmed finding unlocks for chaining and attack-graph planning (e.g. "ssrf,internal_http", "credentials", "account_takeover", "code_execution", "file_read", "database_read", "privileged_access"). When omitted, standard capabilities are inferred from the CWE. Use the same vocabulary as preconditions on later steps.</description>
+      </parameter>
+      <parameter name="preconditions" type="string" required="false">
+        <description>Optional comma-separated capabilities a later/this step requires before it can be executed (e.g. "network_access" or "credentials"). Default empty = executable from initial external access. The judge/attack-graph gate refuses chains whose steps' preconditions are not satisfied by earlier steps' capabilities.</description>
+      </parameter>
     </parameters>
     <returns type="Dict[str, Any]">
       <description>Response containing:
-- On success: success=true, message, report_id, severity, cvss_score, verification_status (proven|refuted|unverified), verification_evidence
+- On success: success=true, message, report_id, severity, cvss_score, verified, verification_status (proven|refuted|unverified), verification_evidence, judge_verdict (accepted|needs_evidence|rejected), judge_accepted, judge_confidence, judge_reasons, judge_checks, required_actions, proof_certificate_id
 - On a refuted proof: success=true (the finding is recorded) but verification_status=refuted and warning=verification_refuted — the PoC ran but your success_criterion did not fire; strengthen the PoC/criterion or do not present it as confirmed. For a race with <repeat>, verification_evidence also carries attempts_run/hits so a refuted race shows how many attempts were made
 - On duplicate detection: success=false, message (with duplicate info), duplicate_of (ID), duplicate_title, confidence (0-1), reason (why it's a duplicate)</description>
     </returns>
@@ -398,13 +404,15 @@ import { validateAndResolveUrl } from '../utils/url-validator';</fix_after>
     </examples>
   </tool>
   <tool name="report_attack_chain">
-    <description>Link two or more already-reported findings into a multi-step exploit chain (kill-chain).
+    <description>Link two or more judge-accepted findings into a multi-step exploit chain (kill-chain).
 
 Use this AFTER creating the individual vulnerability reports, when chaining them achieves greater
 impact than any single step (e.g. SSRF -> controllable response -> insecure deserialization -> RCE,
 or IDOR -> account takeover -> privilege escalation). The platform computes a chain severity uplift
 (a real multi-step chain reports one band higher than its worst single step) and records the chain
-with its ATT&CK tactics. List the finding ids in EXECUTION ORDER.</description>
+with its ATT&CK tactics. The judge gate rejects chains containing unverified/refuted findings or
+whose declared preconditions are not satisfied by prior steps' capabilities. List finding ids in
+EXECUTION ORDER.</description>
     <parameters>
       <parameter name="name" type="string" required="true">
         <description>Short name for the chain (e.g., "Unauthenticated RCE via SSRF + insecure deserialization").</description>
@@ -459,6 +467,28 @@ Each candidate element fields:
     </parameters>
     <returns type="Dict[str, Any]">
       <description>Response containing: success, message, triage_id, coverage (probed/enumerated as a fraction), enumerated, probed, and unprobed_high_priority (a list of high-value endpoints not yet probed — test these next).</description>
+    </returns>
+  </tool>
+  <tool name="query_attack_graph">
+    <description>Query the scan's proof-backed attack graph (only judge-accepted findings appear as actions, with their preconditions and capabilities).
+
+Use "summary" to see confirmed capabilities, reachable capabilities, unmet preconditions, recorded chains and edges. Use "find_paths" with one or more goal capabilities to check whether the confirmed findings already form an execution path from the initial facts (or supplied start_facts) to that goal — e.g. goal_capabilities="code_execution" or "admin_access". Paths include only actions whose preconditions are satisfied in order. Do NOT use this to add facts; report and prove findings with create_vulnerability_report first.</description>
+    <parameters>
+      <parameter name="action" type="string" required="false">
+        <description>summary (default) | find_paths.</description>
+      </parameter>
+      <parameter name="goal_capabilities" type="string" required="false">
+        <description>For find_paths: comma-separated goal capabilities, e.g. "code_execution" or "credential,admin_access". The goal is satisfied when all listed capabilities are reachable.</description>
+      </parameter>
+      <parameter name="start_facts" type="string" required="false">
+        <description>For find_paths: optional comma-separated starting capabilities (defaults to the graph's initial facts, normally external_access).</description>
+      </parameter>
+      <parameter name="max_depth" type="integer" required="false">
+        <description>For find_paths: maximum number of actions in a path (default 5).</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>summary: actions_count, chains_count, initial_facts, confirmed_effects, reachable_capabilities, unmet_preconditions, actions, edges, chains. find_paths: goal_capabilities, start_facts, paths (list of {actions: [report ids], steps}), reachable_capabilities.</description>
     </returns>
   </tool>
 </tools>

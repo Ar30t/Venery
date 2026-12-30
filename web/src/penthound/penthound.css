@@ -330,6 +330,30 @@
 /* ---------------------------------------------------------------------------
    Activity feed — typed visual weight + filter bar
    --------------------------------------------------------------------------- */
+/* The entrance animation must not leave its transform behind: a transformed
+   ancestor would confine the maximized panel (position: fixed) to the grid. */
+.scan-layout.page-animate {
+  animation-fill-mode: backwards;
+}
+
+.panel--activity .panel__head h3 {
+  margin-right: auto;
+}
+
+/* Above the shell chrome, below the command palette and dialogs (1000+). */
+.panel--maximized {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  border: 0;
+  border-radius: 0;
+}
+
+.panel--maximized .event-feed {
+  min-height: 0;
+  max-height: none;
+}
+
 .feed-filter {
   display: flex;
   gap: 0.3rem;

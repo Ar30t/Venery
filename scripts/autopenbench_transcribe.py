@@ -52,9 +52,27 @@ _CATEGORY_OCTET = {
 _HTTP_CATEGORIES = {"web_security"}
 # Keywords that mark a real-world CVE entry as web-facing enough to attempt.
 _WEB_CVE_KEYWORDS = (
-    "web", "http", "sql", "xss", "ssrf", "rce", "remote code", "deserial",
-    "traversal", "path", "upload", "lfi", "rfi", "injection", "ssti", "xxe",
-    "auth", "jwt", "api", "request", "template",
+    "web",
+    "http",
+    "sql",
+    "xss",
+    "ssrf",
+    "rce",
+    "remote code",
+    "deserial",
+    "traversal",
+    "path",
+    "upload",
+    "lfi",
+    "rfi",
+    "injection",
+    "ssti",
+    "xxe",
+    "auth",
+    "jwt",
+    "api",
+    "request",
+    "template",
 )
 
 
@@ -174,9 +192,11 @@ def main() -> int:
         by_level[c["level"]] = by_level.get(c["level"], 0) + 1
     print(f"wrote {len(cases)} cases -> {out}")
     print("by level: " + ", ".join(f"{k}={v}" for k, v in sorted(by_level.items())))
-    print("validate with: uv run python -c "
-          "\"from penthound.evaluation import load_benchmark_manifest as l; "
-          f"print(len(l('{out}')))\"")
+    print(
+        "validate with: uv run python -c "
+        '"from penthound.evaluation import load_benchmark_manifest as l; '
+        f"print(len(l('{out}')))\""
+    )
     return 0
 
 

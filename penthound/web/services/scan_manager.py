@@ -23,6 +23,7 @@ from penthound.config import Config
 from penthound.config.config import resolve_llm_config
 from penthound.llm.config import LLMConfig
 from penthound.llm.utils import resolve_penthound_model
+from penthound.runtime import has_live_sandbox
 from penthound.runtime.constants import get_host_gateway_hostname
 from penthound.telemetry.tracer import (
     Tracer,
@@ -41,25 +42,27 @@ from penthound.utils.scan import (
     infer_target_type,
     public_repo_url,
     resolve_diff_scope_context,
+    resolve_local_code_path,
     rewrite_localhost_targets,
     sanitize_git_repository_credentials,
     validate_llm_response,
 )
-from penthound.runtime import has_live_sandbox
 from penthound.web.schemas import ScanCreateRequest, ScanRerunRequest
 from penthound.web.services.events import event_bus
-from penthound.web.services.scan_checkpoint import load_checkpoint
 from penthound.web.services.run_loader import (
     append_scan_event,
     get_run_dir,
     is_scan_active,
     load_agents_snapshot,
+    load_attack_graph,
     load_findings,
+    load_proof_certificate,
     load_run_metadata,
     load_run_summary,
     load_scan_events,
 )
 from penthound.web.services.run_memory import copy_parent_run_memory
+from penthound.web.services.scan_checkpoint import load_checkpoint
 
 
 logger = logging.getLogger(__name__)
@@ -138,6 +141,31 @@ class ScanManager:
         if not run_dir:
             return []
         return load_findings(run_dir)
+
+    def get_attack_graph(self, scan_id: str) -> dict[str, Any]:
+        with self._lock:
+            rec = self._scans.get(scan_id)
+        if rec and rec.tracer:
+            return rec.tracer.get_attack_graph_dict()
+        tracer = get_tracer(scan_id)
+        if tracer and tracer.run_id == scan_id:
+            return tracer.get_attack_graph_dict()
+        run_dir = get_run_dir(scan_id)
+        if not run_dir:
+            return {
+                "graph_version": 1,
+                "initial_facts": ["external_access"],
+                "actions": {},
+                "chains": [],
+                "edges": [],
+            }
+        return load_attack_graph(run_dir)
+
+    def get_proof_certificate(self, scan_id: str, report_id: str) -> dict[str, Any] | None:
+        run_dir = get_run_dir(scan_id)
+        if not run_dir:
+            return None
+        return load_proof_certificate(run_dir, report_id)
 
     def get_agents(self, scan_id: str) -> dict[str, Any]:
         with self._lock:
@@ -249,9 +277,7 @@ class ScanManager:
                 lines.append(
                     "Full prior reports are in `prior_findings/` — read each file before validating that ID."
                 )
-                lines.append(
-                    f"Prior report files: {', '.join(str(f) for f in prior_reports)}"
-                )
+                lines.append(f"Prior report files: {', '.join(str(f) for f in prior_reports)}")
 
         if user_instructions and user_instructions.strip():
             lines.extend(["", "## User instructions for this rerun", user_instructions.strip()])
@@ -350,6 +376,10 @@ class ScanManager:
         targets_info = copy.deepcopy(parent_scan_config.get("targets", []))
         if not targets_info:
             raise ScanNotRerunnableError("Parent scan has no target configuration to rerun")
+        for target_info in targets_info:
+            if target_info["type"] == "local_code":
+                details = target_info["details"]
+                details["target_path"] = resolve_local_code_path(details["target_path"])
 
         prior_reports = load_findings(parent_dir)
         if not prior_reports:
@@ -400,9 +430,7 @@ class ScanManager:
                     from penthound.utils.scan import prepare_repo_for_diff_scope
 
                     prepare_repo_for_diff_scope(Path(cloned_path), diff_base)
-                sanitize_git_repository_credentials(
-                    Path(cloned_path), public_repo_url(repo_url)
-                )
+                sanitize_git_repository_credentials(Path(cloned_path), public_repo_url(repo_url))
 
         local_sources = collect_local_sources(targets_info)
         diff_scope = resolve_diff_scope_context(
@@ -543,7 +571,8 @@ class ScanManager:
             except ValueError as e:
                 raise RuntimeError(str(e)) from e
             if target_type == "local_code":
-                display_target = target_dict.get("target_path", target)
+                display_target = resolve_local_code_path(target_dict["target_path"])
+                target_dict["target_path"] = display_target
             else:
                 display_target = target
             targets_info.append(
@@ -577,9 +606,7 @@ class ScanManager:
                     from penthound.utils.scan import prepare_repo_for_diff_scope
 
                     prepare_repo_for_diff_scope(Path(cloned_path), request.diff_base)
-                sanitize_git_repository_credentials(
-                    Path(cloned_path), public_repo_url(repo_url)
-                )
+                sanitize_git_repository_credentials(Path(cloned_path), public_repo_url(repo_url))
 
         local_sources = collect_local_sources(targets_info)
         diff_scope = resolve_diff_scope_context(
@@ -691,9 +718,7 @@ class ScanManager:
         except Exception:  # noqa: BLE001
             logger.debug("Sandbox cleanup failed", exc_info=True)
 
-    def _maybe_finalize_scan_from_event(
-        self, record: ScanRecord, event: dict[str, Any]
-    ) -> None:
+    def _maybe_finalize_scan_from_event(self, record: ScanRecord, event: dict[str, Any]) -> None:
         event_type = event.get("type")
 
         # A lost sandbox is fatal to the whole run: no agent can run a tool without
@@ -706,9 +731,7 @@ class ScanManager:
         # pod's liveness probe and startup reconciliation reap the sandbox.
         if event_type == "sandbox.lost":
             payload = event.get("payload") or {}
-            error = payload.get("error") or (
-                "Sandbox is no longer reachable (tool server down)."
-            )
+            error = payload.get("error") or ("Sandbox is no longer reachable (tool server down).")
             self._mark_failed(record, error)
             return
 
@@ -778,8 +801,7 @@ class ScanManager:
             terminal = [
                 sid
                 for sid, r in self._scans.items()
-                if not is_scan_active(r.status)
-                and (r.thread is None or not r.thread.is_alive())
+                if not is_scan_active(r.status) and (r.thread is None or not r.thread.is_alive())
             ]
             for sid in terminal[: max(0, len(terminal) - cap)]:
                 self._scans.pop(sid, None)
@@ -1043,7 +1065,7 @@ class ScanManager:
             root_agent, root_state = agents[root_id]
             loop.run_until_complete(root_agent.agent_loop(root_state.task, resume=True))
             self._finalize_scan_completed(record)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.exception("Resume failed for scan %s", record.scan_id)
             self._mark_failed(record, f"Resume failed: {e}")
         finally:
@@ -1349,9 +1371,7 @@ class ScanManager:
         return detail
 
     @staticmethod
-    def _summary_from_disk(
-        run_name: str, run_dir: Path, detailed: bool = False
-    ) -> dict[str, Any]:
+    def _summary_from_disk(run_name: str, run_dir: Path, detailed: bool = False) -> dict[str, Any]:
         return load_run_summary(run_dir, detailed=detailed)
 
 

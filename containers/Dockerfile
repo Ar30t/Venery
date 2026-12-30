@@ -22,7 +22,10 @@ ENV PIP_NO_CACHE_DIR=1
 
 # apt cleanup MUST be in the same RUN as the install — a later `rm` layer does not
 # shrink the bytes already committed to earlier layers.
-RUN apt-get update && \
+# http://http.kali.org geo-redirects to a mirror that 403s over plain HTTP, and
+# https needs ca-certificates, which this base image does not ship yet.
+RUN sed -i 's#http://http.kali.org/kali#http://archive.kali.org/kali#' /etc/apt/sources.list.d/kali.sources && \
+    apt-get update && \
     apt-get install -y kali-archive-keyring sudo && \
     apt-get update && \
     apt-get upgrade -y && \

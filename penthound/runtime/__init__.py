@@ -55,8 +55,7 @@ def _create_runtime() -> AbstractRuntime:
         return KubernetesRuntime()
 
     raise ValueError(
-        f"Unsupported runtime backend: {runtime_backend}. "
-        "Supported values: 'docker', 'kubernetes'."
+        f"Unsupported runtime backend: {runtime_backend}. Supported values: 'docker', 'kubernetes'."
     )
 
 

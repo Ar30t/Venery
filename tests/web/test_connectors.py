@@ -26,9 +26,14 @@ ADMIN_KEY = "connector-admin-key"
 PUBKEY = "A" * 43 + "="  # shape of a WireGuard base64 pubkey
 
 _OIDC_ENV = (
-    "PENTHOUND_OIDC_ISSUER", "PENTHOUND_OIDC_CLIENT_ID", "PENTHOUND_OIDC_AUDIENCE",
-    "PENTHOUND_OIDC_JWKS_URL", "PENTHOUND_OIDC_ROLES_CLAIM", "PENTHOUND_OIDC_ALGORITHMS",
-    "PENTHOUND_OIDC_GROUP_ROLES", "PENTHOUND_OIDC_DEFAULT_ROLE",
+    "PENTHOUND_OIDC_ISSUER",
+    "PENTHOUND_OIDC_CLIENT_ID",
+    "PENTHOUND_OIDC_AUDIENCE",
+    "PENTHOUND_OIDC_JWKS_URL",
+    "PENTHOUND_OIDC_ROLES_CLAIM",
+    "PENTHOUND_OIDC_ALGORITHMS",
+    "PENTHOUND_OIDC_GROUP_ROLES",
+    "PENTHOUND_OIDC_DEFAULT_ROLE",
 )
 
 
@@ -70,8 +75,10 @@ def test_create_rejects_bad_cidr(tmp_path):
 def test_scope_allows_cidr_and_hosts(tmp_path):
     reg = ConnectorRegistry(path=tmp_path / "c.json")
     rec = reg.create(
-        "edge", "Edge",
-        scope_cidrs=["10.20.0.0/16"], scope_hosts=["api.example.com", ".internal"],
+        "edge",
+        "Edge",
+        scope_cidrs=["10.20.0.0/16"],
+        scope_hosts=["api.example.com", ".internal"],
     )
     assert rec.scope_allows("10.20.5.6")
     assert rec.scope_allows("http://10.20.5.6:8080/x")
@@ -119,7 +126,8 @@ def _key(role: str, name: str) -> str:
 
 def test_admin_creates_connector_then_lists_it(client):
     r = client.post(
-        "/api/connectors", headers=_admin(client),
+        "/api/connectors",
+        headers=_admin(client),
         json={"name": "acct-b", "label": "Account B", "scope_cidrs": ["10.20.0.0/16"]},
     )
     assert r.status_code == 200, r.text
@@ -131,30 +139,43 @@ def test_admin_creates_connector_then_lists_it(client):
 
 def test_connector_agent_can_register_and_heartbeat_but_not_manage(client):
     # admin provisions the record + scope
-    assert client.post(
-        "/api/connectors", headers=_admin(client),
-        json={"name": "acct-b", "label": "B", "scope_cidrs": ["10.20.0.0/16"]},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/connectors",
+            headers=_admin(client),
+            json={"name": "acct-b", "label": "B", "scope_cidrs": ["10.20.0.0/16"]},
+        ).status_code
+        == 200
+    )
 
     ck = {"X-API-Key": _key("connector", "acct-b-agent")}
     # agent registers its pubkey + heartbeats
-    reg = client.post("/api/connectors/acct-b/register", headers=ck,
-                      json={"wg_pubkey": PUBKEY, "endpoint": "1.2.3.4:51820"})
+    reg = client.post(
+        "/api/connectors/acct-b/register",
+        headers=ck,
+        json={"wg_pubkey": PUBKEY, "endpoint": "1.2.3.4:51820"},
+    )
     assert reg.status_code == 200, reg.text
     assert reg.json()["wg_pubkey"] == PUBKEY
     assert client.post("/api/connectors/acct-b/heartbeat", headers=ck).status_code == 200
 
     # but the agent CANNOT create/scope/delete (no connector:manage)
-    assert client.post("/api/connectors", headers=ck,
-                       json={"name": "sneaky", "label": "x", "scope_cidrs": ["0.0.0.0/0"]}
-                       ).status_code == 403
+    assert (
+        client.post(
+            "/api/connectors",
+            headers=ck,
+            json={"name": "sneaky", "label": "x", "scope_cidrs": ["0.0.0.0/0"]},
+        ).status_code
+        == 403
+    )
     assert client.delete("/api/connectors/acct-b", headers=ck).status_code == 403
 
 
 def test_register_unknown_connector_is_404(client):
     ck = {"X-API-Key": _key("connector", "lonely-agent")}
-    r = client.post("/api/connectors/does-not-exist/register", headers=ck,
-                    json={"wg_pubkey": PUBKEY})
+    r = client.post(
+        "/api/connectors/does-not-exist/register", headers=ck, json={"wg_pubkey": PUBKEY}
+    )
     assert r.status_code == 404
 
 

@@ -88,6 +88,39 @@ def test_normalize_user_base_ref() -> None:
     assert utils._normalize_user_base_ref("refs/remotes/origin/main") == "refs/remotes/origin/main"
 
 
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "--upload-pack=touch x",
+        "--upload-pack=x",
+        "origin/--upload-pack=x",
+        "refs/remotes/origin/--upload-pack=x",
+        "-x/y",
+        "main\n--upload-pack=x",
+        "main:refs/heads/x",
+        "a..b",
+        "a//b",
+    ],
+)
+def test_unsafe_base_refs_never_reach_git(monkeypatch, ref: str) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(utils, "_run_git_command", lambda _p, args, **_k: calls.append(args))
+    with pytest.raises(ValueError, match="Invalid base ref"):
+        utils.prepare_repo_for_diff_scope(Path("/tmp/repo"), ref)
+    with pytest.raises(ValueError, match="Invalid base ref"):
+        utils._resolve_base_ref(Path("/tmp/repo"), ref, {})
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "ref",
+    ["main", "origin/feature/x-1", "release-2026.1", "refs/heads/dependabot/npm/@types/node-1",
+     "0123abc", "origin/main~2", " main ", "", None],
+)
+def test_ordinary_base_refs_are_accepted(ref: str | None) -> None:
+    assert utils.validate_base_ref(ref) == ref
+
+
 def test_resolve_base_ref_normalizes_short_branch_name(monkeypatch) -> None:
     monkeypatch.setattr(
         utils,

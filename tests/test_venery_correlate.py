@@ -47,7 +47,9 @@ def test_correlate_matches_on_shared_stable_id() -> None:
 def test_correlate_matches_on_cwe_endpoint_join() -> None:
     # Same CWE + endpoint (case-insensitive) correlates without keyword overlap.
     predicted = [Finding(id="p1", title="threat", metadata={"cwe": "CWE-89", "endpoint": "/login"})]
-    confirmed = [Finding(id="c1", title="finding", metadata={"cwe": "cwe-89", "endpoint": "/LOGIN"})]
+    confirmed = [
+        Finding(id="c1", title="finding", metadata={"cwe": "cwe-89", "endpoint": "/LOGIN"})
+    ]
     assert correlate(predicted, confirmed) == ["p1"]
 
 

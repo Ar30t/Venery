@@ -155,18 +155,10 @@ def create_app() -> FastAPI:
             "defectdojo_configured": is_defectdojo_configured(),
             "defectdojo_enabled": is_defectdojo_enabled(),
             "lymer_defectdojo_enabled": Config.get("lymer_defectdojo_enabled"),
-            "lymer_defectdojo_product_name": Config.get(
-                "lymer_defectdojo_product_name"
-            ),
-            "lymer_defectdojo_engagement_prefix": Config.get(
-                "lymer_defectdojo_engagement_prefix"
-            ),
-            "lymer_defectdojo_minimum_severity": Config.get(
-                "lymer_defectdojo_minimum_severity"
-            ),
-            "lymer_defectdojo_sync_severity": Config.get(
-                "lymer_defectdojo_sync_severity"
-            ),
+            "lymer_defectdojo_product_name": Config.get("lymer_defectdojo_product_name"),
+            "lymer_defectdojo_engagement_prefix": Config.get("lymer_defectdojo_engagement_prefix"),
+            "lymer_defectdojo_minimum_severity": Config.get("lymer_defectdojo_minimum_severity"),
+            "lymer_defectdojo_sync_severity": Config.get("lymer_defectdojo_sync_severity"),
             "lymer_defectdojo_verified_on_confirm": Config.get(
                 "lymer_defectdojo_verified_on_confirm"
             ),
@@ -273,9 +265,7 @@ def create_app() -> FastAPI:
     @app.post("/api/models", dependencies=[Depends(enforce)])
     async def register_model(body: ModelRegisterRequest) -> ModelEntry:
         info = body.model_info.model_dump(exclude_none=True)
-        stored = await asyncio.to_thread(
-            model_registry.register_and_persist, body.model_id, info
-        )
+        stored = await asyncio.to_thread(model_registry.register_and_persist, body.model_id, info)
         return ModelEntry(model_id=body.model_id, source="custom", model_info=stored)
 
     @app.delete("/api/models/{model_id:path}", dependencies=[Depends(enforce)])
@@ -294,14 +284,24 @@ def create_app() -> FastAPI:
         # stale (content-hashed) JS bundle after a rebuild. The hashed assets
         # under /assets are safe to cache forever.
         no_cache = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+        static_root = STATIC_DIR.resolve()
 
         @app.get("/{full_path:path}")
         async def spa_fallback(full_path: str) -> FileResponse:
-            index = STATIC_DIR / "index.html"
-            file_path = STATIC_DIR / full_path
-            if full_path and file_path.is_file():
+            # This route is unauthenticated and full_path arrives percent-decoded, so
+            # it can hold "../" or an absolute path. Serve only what resolves inside
+            # the static root.
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            try:
+                file_path = (static_root / full_path).resolve()
+            except ValueError as e:  # embedded NUL byte
+                raise HTTPException(status_code=404, detail="Not found") from e
+            if not file_path.is_relative_to(static_root):
+                raise HTTPException(status_code=404, detail="Not found")
+            if file_path.is_file() and file_path.name != "index.html":
                 return FileResponse(file_path)
-            return FileResponse(index, headers=no_cache)
+            return FileResponse(static_root / "index.html", headers=no_cache)
 
     return app
 

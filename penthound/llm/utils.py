@@ -241,8 +241,7 @@ def parse_tool_invocations(content: str) -> list[dict[str, Any]] | None:
                     parsed = json.loads(body_stripped)
                     if isinstance(parsed, dict):
                         args = {
-                            k: v if isinstance(v, str) else json.dumps(v)
-                            for k, v in parsed.items()
+                            k: v if isinstance(v, str) else json.dumps(v) for k, v in parsed.items()
                         }
                 except (json.JSONDecodeError, ValueError):
                     pass

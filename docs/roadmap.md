@@ -48,7 +48,7 @@ flowchart TD
 |------|-----|-------|
 | **Validate finding inputs against the enums** | `POST /api/findings` and `PATCH /api/findings/{id}` accept free-form `severity`/`status`/`source` strings, bypassing the model `Literal`s — anyone can set `fixed` (inflating posture) or a typo'd severity (default weight). | `venery/api.py` — reuse the `Severity`/`Status`/`Source` enums. |
 | **Improve correlation precision** | `correlate.py` does substring keyword matching on high-collision tokens (`auth`, `token`, `session`); it can auto-promote unrelated threats to `confirmed` when Penthound findings are synced. | `venery/correlate.py` — word-boundary matching, asset scoping, and/or confidence-gated promotion. |
-| **Make sync atomic** | `_sync_scan_to_store` deletes then re-adds findings on separate connections; a crash mid-loop loses the asset's findings. | `penthound/web/api/scans.py` — wrap snapshot-replace in one transaction; same pattern in module `sync-findings`. |
+| **Make Lymer sync atomic** | `_persist_sync` deletes then re-adds findings on separate connections; a crash in between loses the asset's findings. | `lymer/api.py` — wrap snapshot-replace in one transaction. |
 | **Guard snapshot-replace on partial upstream failure** | A module sync can replace a full snapshot with a smaller one when an upstream is briefly down. | Module `api.py` — only snapshot-replace on a complete, successful fetch. |
 | **SQLite durability** | The store sets a 5s `busy_timeout` but not WAL, and has no schema-version tracking. | `venery/store.py` — evaluate WAL (not safe on network filesystems such as EFS); add a schema-version/migration table. |
 
@@ -104,7 +104,7 @@ flowchart TD
 1. Restrict CORS and bind to localhost until auth is configured (P0).
 2. Add gitleaks (pre-commit + CI) so secrets can't regress into Git (P0/P2).
 3. Reuse the `Literal` enums in `venery/api.py` (P1).
-4. Wrap each `sync-findings` snapshot-replace in a transaction (P1).
+4. Wrap Lymer's snapshot-replace in a transaction (P1).
 5. Add a CI workflow that runs `make test` + `make check-all` (P2).
 
 > **Sequencing rationale:** safety and data integrity (P0–P1) gate any real or

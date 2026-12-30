@@ -75,6 +75,11 @@ class Config:
     # Tool & Feature Configuration
     perplexity_api_key = None
     penthound_git_pat = None
+    # Hosts the PAT may be sent to (https only). They may also resolve to private
+    # addresses, so list a self-hosted GitLab / GitHub Enterprise here.
+    penthound_git_hosts = "github.com,gitlab.com"
+    # Local directory targets are off unless set; then only paths under it are allowed.
+    penthound_local_code_root = None
     penthound_disable_browser = "false"
     penthound_poc_verify_timeout = "120"
 

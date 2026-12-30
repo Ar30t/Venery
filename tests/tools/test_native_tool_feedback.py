@@ -9,8 +9,8 @@ import asyncio
 
 import pytest
 
-import penthound.tools.executor as executor
 from penthound.agents.base_agent import _to_openai_tool_calls
+from penthound.tools import executor
 
 
 @pytest.fixture(autouse=True)

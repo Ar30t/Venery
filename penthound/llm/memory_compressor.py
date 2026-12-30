@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 
 MAX_TOTAL_TOKENS = 100_000
 MIN_RECENT_MESSAGES = 15
+_EXCERPT_HEAD_CHARS = 1000
+_EXCERPT_TAIL_CHARS = 500
 
 SUMMARY_PROMPT_TEMPLATE = """You are an agent performing context
 condensation for a security agent. Your job is to compress scan data while preserving
@@ -101,11 +103,21 @@ def _safe_split_index(regular_msgs: list[dict[str, Any]], min_recent: int) -> in
     return idx
 
 
-def _extract_message_text(msg: dict[str, Any]) -> str:
-    content = msg.get("content", "")
-    if isinstance(content, str):
-        return content
+def _chunk_messages(messages: list[dict[str, Any]], size: int) -> list[list[dict[str, Any]]]:
+    """Split into chunks of about ``size``, keeping tool results with their call."""
+    chunks = []
+    start = 0
+    while start < len(messages):
+        end = start + size
+        while end < len(messages) and messages[end].get("role") == "tool":
+            end += 1
+        chunks.append(messages[start:end])
+        start = end
+    return chunks
 
+
+def _extract_message_text(msg: dict[str, Any]) -> str:
+    content = msg.get("content") or ""
     if isinstance(content, list):
         parts = []
         for item in content:
@@ -114,9 +126,42 @@ def _extract_message_text(msg: dict[str, Any]) -> str:
                     parts.append(item.get("text", ""))
                 elif item.get("type") == "image_url":
                     parts.append("[IMAGE]")
-        return " ".join(parts)
+        text = " ".join(parts)
+    else:
+        text = str(content)
 
-    return str(content)
+    # Native tool calling keeps the command outside `content`; without it a summary
+    # would hold results with no record of what was run.
+    lines = [text] if text else []
+    for call in msg.get("tool_calls") or []:
+        fn = call.get("function") or {}
+        lines.append(f"[tool call] {fn.get('name', '')}({fn.get('arguments', '')})")
+    return "\n".join(lines)
+
+
+def _excerpt_messages(messages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Shorten every message instead of summarizing, for when the LLM call fails.
+
+    Bounded, so a chunk that can never be summarized can't overflow the context.
+    """
+    excerpts = []
+    for msg in messages:
+        text = _extract_message_text(msg)
+        cut = len(text) - _EXCERPT_HEAD_CHARS - _EXCERPT_TAIL_CHARS
+        if cut > 0:
+            text = (
+                f"{text[:_EXCERPT_HEAD_CHARS]}\n[... {cut} characters cut ...]\n"
+                f"{text[-_EXCERPT_TAIL_CHARS:]}"
+            )
+        excerpts.append(f"{msg.get('role', 'unknown')}: {text}")
+    body = "\n".join(excerpts)
+    return {
+        "role": "user",
+        "content": (
+            f"<context_summary message_count='{len(messages)}'>"
+            f"Summarizing failed; these are shortened originals.\n{body}</context_summary>"
+        ),
+    }
 
 
 def _summarize_messages(
@@ -158,7 +203,8 @@ def _summarize_messages(
             response = litellm.completion(**completion_args)
             summary = response.choices[0].message.content or ""
             if not summary.strip():
-                return messages[0]
+                logger.warning("Summarizer returned nothing; keeping excerpts instead")
+                break
             summary_msg = "<context_summary message_count='{count}'>{text}</context_summary>"
             return {
                 "role": "user",
@@ -171,8 +217,8 @@ def _summarize_messages(
                 or litellm._should_retry(getattr(e, "status_code", None))
             )
             if not should_retry:
-                logger.exception("Failed to summarize messages")
-                return messages[0]
+                logger.exception("Failed to summarize messages; keeping excerpts instead")
+                break
             wait = min(90, 2 * (2**attempt))
             logger.warning(
                 "Summarize attempt %s failed (%s), retrying in %ss",
@@ -181,6 +227,8 @@ def _summarize_messages(
                 wait,
             )
             time.sleep(wait)
+
+    return _excerpt_messages(messages)
 
 
 def _handle_images(messages: list[dict[str, Any]], max_images: int) -> None:
@@ -211,9 +259,7 @@ class MemoryCompressor:
         self.max_images = max_images
         self.model_name = model_name or Config.get("penthound_llm")
         self.timeout = timeout or int(
-            Config.get("penthound_memory_compressor_timeout")
-            or Config.get("llm_timeout")
-            or "300"
+            Config.get("penthound_memory_compressor_timeout") or Config.get("llm_timeout") or "300"
         )
 
         if not self.model_name:
@@ -272,12 +318,9 @@ class MemoryCompressor:
         if total_tokens <= MAX_TOTAL_TOKENS * 0.9:
             return messages
 
-        compressed = []
-        chunk_size = 10
-        for i in range(0, len(old_msgs), chunk_size):
-            chunk = old_msgs[i : i + chunk_size]
-            summary = _summarize_messages(chunk, model_name, self.timeout)
-            if summary:
-                compressed.append(summary)
+        compressed = [
+            _summarize_messages(chunk, model_name, self.timeout)
+            for chunk in _chunk_messages(old_msgs, 10)
+        ]
 
         return system_msgs + compressed + recent_msgs

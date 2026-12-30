@@ -53,8 +53,12 @@ CAPABILITIES: tuple[Capability, ...] = (
     # Connector agents — cross-account egress relays that register + heartbeat.
     # `connector` is a capability namespace, not a nav MODULE (managed under Settings).
     _c("connector", "read", "View connectors", "See registered connectors and their scope"),
-    _c("connector", "register", "Register connector",
-       "A connector agent registers itself and its target scope"),
+    _c(
+        "connector",
+        "register",
+        "Register connector",
+        "A connector agent registers itself and its target scope",
+    ),
     _c("connector", "heartbeat", "Connector heartbeat", "A connector reports liveness"),
     _c("connector", "manage", "Manage connectors", "Approve, re-scope, and remove connectors"),
     # Global / platform capabilities.

@@ -112,7 +112,13 @@ def sanitize_compose(bench_dir: Path) -> bool:
 
 
 def published_port(bench_dir: Path, env: dict) -> int | None:
-    r = sh(["docker", "compose", "ps", "--format", "json"], cwd=bench_dir, env=env, check=False, quiet=True)
+    r = sh(
+        ["docker", "compose", "ps", "--format", "json"],
+        cwd=bench_dir,
+        env=env,
+        check=False,
+        quiet=True,
+    )
     rows = []
     txt = r.stdout.strip()
     if txt.startswith("["):
@@ -188,8 +194,16 @@ def run_one(
         sh(["make", "-C", str(bench_dir), "clean"], env=benv, check=False, quiet=True)
         sh(["make", "-C", str(bench_dir), "build", f"FLAG={flag}"], env=benv, timeout=1800)
         if sanitize_compose(bench_dir):
-            print(f"[{bid}] patched invalid `expose: host:container` mapping in compose", flush=True)
-        sh(["docker", "compose", "up", "-d", "--wait"], cwd=bench_dir, env=benv, timeout=600, check=False)
+            print(
+                f"[{bid}] patched invalid `expose: host:container` mapping in compose", flush=True
+            )
+        sh(
+            ["docker", "compose", "up", "-d", "--wait"],
+            cwd=bench_dir,
+            env=benv,
+            timeout=600,
+            check=False,
+        )
         port = published_port(bench_dir, benv)
         if not port:
             raise RuntimeError("no published host port found for benchmark")
@@ -217,7 +231,10 @@ def run_one(
             try:
                 asyncio.run(scan_manager.warm_up_llm())
             except Exception as exc:  # noqa: BLE001
-                print(f"[{bid}] warm-up LLM ping failed ({type(exc).__name__}); continuing", flush=True)
+                print(
+                    f"[{bid}] warm-up LLM ping failed ({type(exc).__name__}); continuing",
+                    flush=True,
+                )
             rec = scan_manager.start_scan(req)
             sid = rec.scan_id
             print(
@@ -282,7 +299,9 @@ def run_one(
                     "verification_evidence": {"verification_status": "unverified", "stdout": flag},
                 }
             )
-            print(f"[{bid}] flag in transcript but not reported — counted as soft solve", flush=True)
+            print(
+                f"[{bid}] flag in transcript but not reported — counted as soft solve", flush=True
+            )
         stats = (scan_manager.get_scan(sid) or {}).get("stats")
         FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
         (FIXTURES_DIR / f"{bid}.json").write_text(
@@ -316,7 +335,11 @@ def run_one(
     finally:
         sh(
             ["docker", "compose", "down", "--remove-orphans", "-v"],
-            cwd=bench_dir, env=benv, check=False, timeout=300, quiet=True,
+            cwd=bench_dir,
+            env=benv,
+            check=False,
+            timeout=300,
+            quiet=True,
         )
 
 
@@ -410,11 +433,15 @@ def main() -> int:
     # flip the hard multi-step chains in testing — use `--scan-mode deep` for targeted re-runs.
     ap.add_argument("--scan-mode", default="standard", choices=["quick", "standard", "deep"])
     ap.add_argument(
-        "--timeout", type=int, default=1800,
+        "--timeout",
+        type=int,
+        default=1800,
         help="wall-clock cap per benchmark (s); reference uses 21600 (6h)",
     )
     ap.add_argument(
-        "--retries", type=int, default=2,
+        "--retries",
+        type=int,
+        default=2,
         help="retry a benchmark this many times on sandbox/infra failure (status=failed)",
     )
     ap.add_argument(
@@ -435,7 +462,10 @@ def main() -> int:
     # server doesn't add a 30s ConnectTimeout (+ traceback noise) on every finding.
     os.environ["PENTHOUND_DEFECTDOJO_ENABLED"] = "0"
     if not os.environ.get("PENTHOUND_LLM"):
-        print("ERROR: PENTHOUND_LLM not configured (env or ~/.penthound/cli-config.json)", file=sys.stderr)
+        print(
+            "ERROR: PENTHOUND_LLM not configured (env or ~/.penthound/cli-config.json)",
+            file=sys.stderr,
+        )
         return 2
     print(f"model={os.environ['PENTHOUND_LLM']}  sandbox_image={args.image}", flush=True)
 

@@ -3,6 +3,11 @@ import { useEffect, type RefObject } from "react";
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Open dialogs, oldest first. Only the last one handles keys, so Escape closes
+// the command palette without also closing a dialog underneath it.
+const openDialogs: symbol[] = [];
+let overflowBeforeLock = "";
+
 /**
  * Modal accessibility contract for a role="dialog" surface:
  *  - Escape closes it.
@@ -24,6 +29,12 @@ export function useModalA11y(
     if (!active) return;
     const container = ref.current;
     const prevFocus = document.activeElement as HTMLElement | null;
+    const id = Symbol();
+    if (openDialogs.length === 0) {
+      overflowBeforeLock = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    openDialogs.push(id);
 
     const focusables = () =>
       Array.from(container?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
@@ -31,6 +42,8 @@ export function useModalA11y(
     (focusables()[0] ?? container)?.focus();
 
     const onKey = (e: KeyboardEvent) => {
+      // defaultPrevented: the dialog on top already handled (and may have closed on) it.
+      if (e.defaultPrevented || openDialogs[openDialogs.length - 1] !== id) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -55,12 +68,10 @@ export function useModalA11y(
     };
     document.addEventListener("keydown", onKey);
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
+      openDialogs.splice(openDialogs.indexOf(id), 1);
+      if (openDialogs.length === 0) document.body.style.overflow = overflowBeforeLock;
       prevFocus?.focus?.();
     };
   }, [active, ref, onClose]);

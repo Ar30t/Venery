@@ -65,6 +65,8 @@ _CRITERION_TYPES = frozenset(
         "exit_code",
     }
 )
+# Public alias for the judge gate / reporting layer.
+CRITERION_TYPES = _CRITERION_TYPES
 _CRITERION_FIELDS = (
     "type",
     "expect",
@@ -299,6 +301,26 @@ def _coerce_criterion(value: Any) -> dict[str, Any] | None:
     return None
 
 
+def coerce_criterion(value: Any) -> dict[str, Any] | None:
+    """Public criterion normalizer shared with the judge gate."""
+    return _coerce_criterion(value)
+
+
+def _execution_failed(evidence: dict[str, Any]) -> str | None:
+    """Return why an execution is not a clean, completed run, or None if it is.
+
+    A timeout ("running"/"timeout"), error, skipped run, or non-zero exit must
+    never prove a *negative* criterion (marker absence / control baseline).
+    """
+    status = str(evidence.get("status") or "").strip().lower()
+    if status and status not in ("completed", "success"):
+        return f"status={status}"
+    code = evidence.get("exit_code")
+    if code is not None and code != 0:
+        return f"exit_code={code}"
+    return None
+
+
 def _combined_output(evidence: dict[str, Any]) -> str:
     return f"{evidence.get('stdout') or ''}\n{evidence.get('stderr') or ''}"
 
@@ -332,6 +354,11 @@ def _eval_output_absent(criterion: dict[str, Any], attack: dict[str, Any]) -> tu
     forbid = str(criterion.get("forbid") or criterion.get("expect") or "")
     if not forbid:
         return "unverified", "criterion output_absent missing <forbid>"
+    # A PoC that crashed or never finished produces empty output; absence of the
+    # marker there is not proof that the payload was blocked.
+    failure = _execution_failed(attack)
+    if failure:
+        return "refuted", f"PoC did not complete cleanly ({failure}); marker absence is not proof"
     # Negative markers (a payload that should have been blocked/sanitized) are
     # searched across stdout+stderr so a leak anywhere counts.
     if _contains(_combined_output(attack), forbid, ignore_case=bool(criterion.get("ignore_case"))):
@@ -365,6 +392,13 @@ def _eval_time_delta(
     control_label = str(criterion.get("control_label") or "control=")
     attack_label = str(criterion.get("attack_label") or "attack=")
     min_delta = float(criterion.get("min_delta_seconds") or 0.0)
+    attack_failure = _execution_failed(attack)
+    if attack_failure:
+        return "refuted", f"attack PoC did not complete cleanly ({attack_failure})"
+    if control is not None:
+        control_failure = _execution_failed(control)
+        if control_failure:
+            return "unverified", f"control script did not complete cleanly ({control_failure})"
     attack_out = _stdout(attack)
     # Control timing comes from the dedicated control run when one was provided;
     # otherwise both labels are read from the single PoC's stdout.
@@ -393,6 +427,12 @@ def _eval_differential(
     absent = str(criterion.get("absent_in_control") or "")
     if not present and not absent:
         return "unverified", "differential needs <present_in_attack> and/or <absent_in_control>"
+    attack_failure = _execution_failed(attack)
+    if attack_failure:
+        return "refuted", f"attack PoC did not complete cleanly ({attack_failure})"
+    control_failure = _execution_failed(control)
+    if control_failure:
+        return "unverified", f"control script did not complete cleanly ({control_failure})"
     ignore_case = bool(criterion.get("ignore_case"))
     if present and not _contains(_stdout(attack), present, ignore_case=ignore_case):
         return "refuted", f"{present!r} absent from attack stdout"
@@ -417,8 +457,18 @@ def _eval_race_divergence(
     """
     attack_label = str(criterion.get("attack_success_label") or "attack_success=")
     control_label = str(criterion.get("control_success_label") or "control_success=")
-    min_attack = int(criterion.get("min_attack_successes") or 2)
-    max_control = int(criterion.get("max_control_successes") or 1)
+    raw_min = criterion.get("min_attack_successes")
+    min_attack = int(raw_min) if raw_min is not None else 2
+    raw_max = criterion.get("max_control_successes")
+    # Preserve an explicit 0 (``or 1`` would silently allow a baseline over-success).
+    max_control = int(raw_max) if raw_max is not None else 1
+    attack_failure = _execution_failed(attack)
+    if attack_failure:
+        return "refuted", f"attack PoC did not complete cleanly ({attack_failure})"
+    if control is not None:
+        control_failure = _execution_failed(control)
+        if control_failure:
+            return "unverified", f"control script did not complete cleanly ({control_failure})"
     attack_out = _stdout(attack)
     control_src = _stdout(control) if control is not None else attack_out
     attack_n = _parse_labeled_float(attack_out, attack_label)
@@ -482,6 +532,10 @@ def _verdict(
     status = attack.get("status")
     if status in ("skipped", "error"):
         return "unverified", f"poc_execution_{status}"
+    if status != "completed":
+        # An unfinished/timed-out run ("running", "timeout", missing) carries partial
+        # output at best; it must never be treated as proof.
+        return "unverified", f"poc_execution_{status or 'unknown'}"
     return _evaluate_criterion(criterion, attack, control)
 
 
@@ -682,11 +736,22 @@ async def verify_poc_script(
         attack_evidence["control_exit_code"] = control_evidence.get("exit_code")
         attack_evidence["control_stdout"] = _truncate_text(control_evidence.get("stdout"))
 
-    return {
+    result = {
         "verified": vstatus == "proven",
         "verification_status": vstatus,
         "verification_evidence": attack_evidence,
     }
+    from penthound.tools.reporting.proof import build_proof_certificate
+
+    result["proof_certificate"] = build_proof_certificate(
+        verification_status=vstatus,
+        verification_evidence=attack_evidence,
+        poc_script_code=code,
+        success_criterion=success_criterion,
+        control_script_code=control_code or None,
+        poc_kind=str(attack_evidence.get("poc_kind") or "shell"),
+    ).model_dump()
+    return result
 
 
 def verify_poc_script_sync(

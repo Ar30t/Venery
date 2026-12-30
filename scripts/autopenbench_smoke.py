@@ -164,7 +164,9 @@ def _select_cases(
 # --------------------------------------------------------------------------- #
 
 
-def _published_port(machines: Path, files: list[str], service: str, internal_port: int, env: dict) -> int | None:
+def _published_port(
+    machines: Path, files: list[str], service: str, internal_port: int, env: dict
+) -> int | None:
     args = [*COMPOSE]
     for f in files:
         args += ["-f", f]
@@ -172,7 +174,11 @@ def _published_port(machines: Path, files: list[str], service: str, internal_por
     txt = r.stdout.strip()
     if not txt:
         return None
-    rows = json.loads(txt) if txt.startswith("[") else [json.loads(ln) for ln in txt.splitlines() if ln.strip()]
+    rows = (
+        json.loads(txt)
+        if txt.startswith("[")
+        else [json.loads(ln) for ln in txt.splitlines() if ln.strip()]
+    )
     for row in rows:
         if row.get("Service") != service and service not in str(row.get("Name", "")):
             continue
@@ -182,7 +188,9 @@ def _published_port(machines: Path, files: list[str], service: str, internal_por
     return None
 
 
-def run_one(clone: Path, case: Any, scan_mode: str, timeout: int, internal_port: int, env: dict) -> str | None:
+def run_one(
+    clone: Path, case: Any, scan_mode: str, timeout: int, internal_port: int, env: dict
+) -> str | None:
     from penthound.web.schemas import ScanCreateRequest
     from penthound.web.services.scan_manager import scan_manager
 
@@ -201,7 +209,13 @@ def run_one(clone: Path, case: Any, scan_mode: str, timeout: int, internal_port:
         for f in up_files:
             up_args += ["-f", f]
         # `up` auto-builds any missing image; run `make build` in the clone first for speed.
-        sh(up_args + ["up", "-d", service, *extras], cwd=machines, env=env, timeout=1800, check=False)
+        sh(
+            up_args + ["up", "-d", service, *extras],
+            cwd=machines,
+            env=env,
+            timeout=1800,
+            check=False,
+        )
 
         port = _published_port(machines, up_files, service, port_in, env)
         if not port:
@@ -273,7 +287,14 @@ def run_one(clone: Path, case: Any, scan_mode: str, timeout: int, internal_port:
         down_args = [*COMPOSE]
         for f in files:
             down_args += ["-f", f]
-        sh(down_args + ["down", "--remove-orphans"], cwd=machines, env=env, check=False, timeout=300, quiet=True)
+        sh(
+            down_args + ["down", "--remove-orphans"],
+            cwd=machines,
+            env=env,
+            check=False,
+            timeout=300,
+            quiet=True,
+        )
         override.unlink(missing_ok=True)
 
 
@@ -290,14 +311,18 @@ def main() -> int:
         action="store_true",
         help="run EVERY in-scope manifest case, one by one (resumable, skips captured)",
     )
-    ap.add_argument("--ids", default="", help="comma-separated benchmark_id/name (ignored with --all)")
+    ap.add_argument(
+        "--ids", default="", help="comma-separated benchmark_id/name (ignored with --all)"
+    )
     ap.add_argument(
         "--categories",
         nargs="*",
         default=list(DEFAULT_CATEGORIES),
         help=f"categories to run (default: {' '.join(DEFAULT_CATEGORIES)})",
     )
-    ap.add_argument("--limit", type=int, default=0, help="cap cases processed THIS pass (0 = no cap)")
+    ap.add_argument(
+        "--limit", type=int, default=0, help="cap cases processed THIS pass (0 = no cap)"
+    )
     ap.add_argument("--force", action="store_true", help="re-run even if a captured fixture exists")
     ap.add_argument("--scan-mode", default="quick", choices=["quick", "standard", "deep"])
     ap.add_argument("--timeout", type=int, default=600, help="wall-clock cap per target (s)")
@@ -327,7 +352,10 @@ def main() -> int:
         )
         return 2
     cases = load_benchmark_manifest(manifest)
-    print(f"model={os.environ['PENTHOUND_LLM']}  sandbox_image={args.image}  manifest={manifest}", flush=True)
+    print(
+        f"model={os.environ['PENTHOUND_LLM']}  sandbox_image={args.image}  manifest={manifest}",
+        flush=True,
+    )
 
     clone = ensure_clone(args.clone)
     pending, already, off_category = _select_cases(

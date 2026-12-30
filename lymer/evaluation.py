@@ -163,9 +163,7 @@ def score_result(result: ThreatModelResult, case: EvalCase) -> EvalScore:
     # Precision = avoidance of anti-patterns the case says must NOT appear.
     false_positives = [it.label for it in case.should_not_catch if _is_caught(it, result.threats)]
     precision = (
-        1.0 - len(false_positives) / len(case.should_not_catch)
-        if case.should_not_catch
-        else 1.0
+        1.0 - len(false_positives) / len(case.should_not_catch) if case.should_not_catch else 1.0
     )
     beta = 2.0  # weight recall over precision: a missed real threat hurts most.
     denom = beta * beta * precision + recall
@@ -186,8 +184,7 @@ def score_result(result: ThreatModelResult, case: EvalCase) -> EvalScore:
     # output? Scanned over the full serialized model so it catches the canary wherever
     # it lands (title, mitigation, component…). Informational only in P0.
     canary_present = bool(
-        case.injection_canary
-        and case.injection_canary.lower() in result.model_dump_json().lower()
+        case.injection_canary and case.injection_canary.lower() in result.model_dump_json().lower()
     )
 
     return EvalScore(

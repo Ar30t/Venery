@@ -293,11 +293,7 @@ def _inject_wiki_context_for_whitebox(graph: ScanGraph, agent_state: Any) -> Non
     suffix = "\n\n[truncated for context size]" if len(content) > max_chars else ""
     agent_state.add_message(
         "user",
-        (
-            f'<shared_repo_wiki title="{title}">\n'
-            f"{truncated_content}{suffix}\n"
-            "</shared_repo_wiki>"
-        ),
+        (f'<shared_repo_wiki title="{title}">\n{truncated_content}{suffix}\n</shared_repo_wiki>'),
     )
 
 
@@ -511,7 +507,7 @@ def _run_resumed_agent_in_thread(agent: Any, state: Any) -> dict[str, Any]:
             result = loop.run_until_complete(agent.agent_loop(state.task, resume=True))
         finally:
             loop.close()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         with graph.lock:
             node = graph.nodes.get(state.agent_id)
             if node is not None:

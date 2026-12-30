@@ -132,9 +132,7 @@ def test_load_run_summary_from_metadata(sample_run_dir: Path) -> None:
         "scan_config": {"targets": []},
         "stats": {"total_tokens": 1000},
     }
-    (sample_run_dir / "run_metadata.json").write_text(
-        json.dumps(metadata), encoding="utf-8"
-    )
+    (sample_run_dir / "run_metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
 
     summary = load_run_summary(sample_run_dir, detailed=True)
 

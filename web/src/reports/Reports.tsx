@@ -4,6 +4,7 @@ import {
   api,
   type Asset,
   type Finding,
+  type FindingEvent,
   type FindingsSummary,
   type Posture,
 } from "../api";
@@ -205,6 +206,24 @@ export default function Reports() {
   const closeDrawer = useCallback(() => setSelectedId(null), []);
   useModalA11y(Boolean(selected), drawerRef, closeDrawer);
 
+  const [history, setHistory] = useState<FindingEvent[]>([]);
+  const historyId = selected?.id;
+  const historyVersion = selected?.updated_at;
+  useEffect(() => {
+    setHistory([]);
+    if (!historyId) return;
+    let stale = false;
+    api
+      .findingHistory(historyId)
+      .then((events) => !stale && setHistory(events))
+      .catch(() => {
+        /* the drawer is still useful without its history */
+      });
+    return () => {
+      stale = true;
+    };
+  }, [historyId, historyVersion]);
+
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -219,7 +238,8 @@ export default function Reports() {
     const prev = findings.find((f) => f.id === id)?.status;
     setFindings((cur) => cur.map((f) => (f.id === id ? { ...f, status } : f)));
     try {
-      await api.updateFindingStatus(id, status);
+      const updated = await api.updateFindingStatus(id, status);
+      setFindings((cur) => cur.map((f) => (f.id === id ? updated : f)));
       setToast({ text: `Marked ${status}`, kind: "ok" });
       // `findings` is fetched server-side filtered by statusFilter. If a status
       // filter is active and the row's new status no longer matches it, drop the
@@ -636,6 +656,32 @@ export default function Reports() {
                 {selected.description || "No description provided for this finding."}
               </p>
             </section>
+
+            {history.length > 0 && (
+              <section className="rep-drawer__section">
+                <h4>History</h4>
+                <dl className="rep-drawer__meta">
+                  {[...history].reverse().map((h, i) => (
+                    <div key={i} className="rep-drawer__meta-row">
+                      <dt title={new Date(h.at).toLocaleString()}>{timeAgo(h.at)}</dt>
+                      <dd>
+                        {h.event === "status"
+                          ? h.detail
+                          : h.event === "seen"
+                            ? "Seen by scan"
+                            : "Not seen by scan"}
+                        {h.scan_id && (
+                          <>
+                            {" · "}
+                            <Link to={`/scan/${encodeURIComponent(h.scan_id)}`}>{h.scan_id}</Link>
+                          </>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
 
             {Object.keys(selected.metadata ?? {}).length > 0 && (
               <section className="rep-drawer__section">

@@ -46,8 +46,11 @@ def test_well_formed_tool_pair_is_untouched():
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {"id": "call_1", "type": "function",
-                 "function": {"name": "terminal_execute", "arguments": "{}"}}
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "terminal_execute", "arguments": "{}"},
+                }
             ],
         },
         {"role": "tool", "tool_call_id": "call_1", "content": "result"},
@@ -66,11 +69,9 @@ def test_prepare_messages_repairs_orphaned_inherited_tool_message(monkeypatch):
         {"role": "user", "content": "</inherited_context_from_parent>"},
     ]
     prepared = llm._prepare_messages(history)
-    assert all(
-        not (m.get("role") == "tool" and not m.get("tool_call_id")) for m in prepared
-    ), "no tool message may be sent without a tool_call_id"
-    demoted = [
-        m for m in prepared if m.get("content") == "<tool_result>recon output</tool_result>"
-    ]
+    assert all(not (m.get("role") == "tool" and not m.get("tool_call_id")) for m in prepared), (
+        "no tool message may be sent without a tool_call_id"
+    )
+    demoted = [m for m in prepared if m.get("content") == "<tool_result>recon output</tool_result>"]
     assert demoted
     assert demoted[0]["role"] == "user"

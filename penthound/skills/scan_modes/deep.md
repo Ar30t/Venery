@@ -136,6 +136,10 @@ Individual bugs are starting points. Chain them for maximum impact:
   with their finding ids in execution order (e.g. `vuln-0001,vuln-0002`) and the capability it
   unlocks. The platform applies a severity uplift (a real multi-step chain ranks higher than its
   worst single step) and links them — so a chain is never undersold as isolated bugs.
+- **Proof gate:** only judge-accepted findings (proof proven against their `success_criterion`)
+  enter the attack graph or a chain. Declare `preconditions`/`capabilities_gained` when they
+  matter and call `query_attack_graph` to see reachable capabilities and paths to a goal such as
+  `code_execution` or `admin_access`.
 
 ## Phase 5: Persistent Testing
 

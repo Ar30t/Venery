@@ -290,6 +290,13 @@ export type Finding = {
   updated_at: string;
 };
 
+export type FindingEvent = {
+  at: string;
+  event: "seen" | "not_seen" | "status";
+  scan_id: string | null;
+  detail: string;
+};
+
 export type FindingsSummary = {
   source: Record<string, number>;
   status: Record<string, number>;
@@ -474,10 +481,14 @@ export const api = {
       body: JSON.stringify(body),
     }),
   syncScanFindings: (id: string) =>
-    request<{ asset_id: string | null; synced: number; confirmed_threats: number }>(
-      `/api/scans/${id}/sync-findings`,
-      { method: "POST" }
-    ),
+    request<{
+      asset_id: string | null;
+      synced: number;
+      confirmed_threats: number;
+      reopened: number;
+      fixed: number;
+      not_seen: number;
+    }>(`/api/scans/${id}/sync-findings`, { method: "POST" }),
   stopScan: (id: string) =>
     request<{ success: boolean }>(`/api/scans/${id}/stop`, { method: "POST" }),
   deleteScan: (id: string) =>
@@ -657,6 +668,7 @@ export const api = {
     const qs = params.toString();
     return request<Finding[]>(`/api/findings${qs ? `?${qs}` : ""}`);
   },
+  findingHistory: (id: string) => request<FindingEvent[]>(`/api/findings/${id}/history`),
   updateFindingStatus: (id: string, status: string) =>
     request<Finding>(`/api/findings/${id}`, {
       method: "PATCH",

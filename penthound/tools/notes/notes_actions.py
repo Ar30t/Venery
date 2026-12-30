@@ -231,9 +231,7 @@ def _to_note_listing_entry(
         entry["content"] = content
     elif content:
         if len(content) > _DEFAULT_CONTENT_PREVIEW_CHARS:
-            entry["content_preview"] = (
-                f"{content[:_DEFAULT_CONTENT_PREVIEW_CHARS].rstrip()}..."
-            )
+            entry["content_preview"] = f"{content[:_DEFAULT_CONTENT_PREVIEW_CHARS].rstrip()}..."
         else:
             entry["content_preview"] = content
 

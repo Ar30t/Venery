@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from venery.models import Asset, Finding  # noqa: TC001 - runtime response models
+from venery.models import Asset, Finding, FindingEvent  # noqa: TC001 - runtime response models
 from venery.posture import Posture, compute_posture
 from venery.store import store
 
@@ -98,6 +98,14 @@ async def get_finding(finding_id: str) -> Finding:
     if finding is None:
         raise HTTPException(status_code=404, detail="Finding not found")
     return finding
+
+
+@router.get("/findings/{finding_id}/history")
+async def finding_history(finding_id: str) -> list[FindingEvent]:
+    """When scans saw or missed a finding, and every status change. Oldest first."""
+    if await asyncio.to_thread(store.get_finding, finding_id) is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return await asyncio.to_thread(store.list_finding_events, finding_id)
 
 
 @router.post("/findings")

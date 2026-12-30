@@ -88,6 +88,55 @@ def test_spa_fallback_stays_open(client):
     assert "text/html" in r.headers.get("content-type", "")
 
 
+@pytest.fixture
+def static_client(tmp_path, monkeypatch):
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<html>app</html>")
+    (static / "favicon.svg").write_text("<svg/>")
+    (tmp_path / "secret.txt").write_text("TOP-SECRET")
+    # Shares the root's name as a prefix, so a plain string check would let it through.
+    (tmp_path / "static-old").mkdir()
+    (tmp_path / "static-old" / "secret.txt").write_text("TOP-SECRET")
+    monkeypatch.setattr("penthound.web.app.STATIC_DIR", static)
+    return TestClient(create_app())
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/..%2fsecret.txt",
+        "/%2e%2e%2fsecret.txt",
+        "/assets%2f..%2f..%2fsecret.txt",
+        "/..%2fstatic-old%2fsecret.txt",
+        "//etc/passwd",
+        "/%2fetc%2fpasswd",
+        "/%00",
+        "/api/nope",
+    ],
+)
+def test_spa_fallback_serves_nothing_outside_static(static_client, path):
+    r = static_client.get(f"http://testserver{path}")
+    assert r.status_code == 404
+    assert "TOP-SECRET" not in r.text
+
+
+def test_spa_fallback_serves_static_files_and_client_routes(static_client):
+    assert static_client.get("/favicon.svg").text == "<svg/>"
+    for path in ("/", "/scan/some-run", "/apidocs"):
+        assert static_client.get(path).text == "<html>app</html>"
+
+
+def test_viewer_cannot_preview_diff(client):
+    _, viewer = api_key_store.create("viewer-key", "viewer", roles=role_store)
+    r = client.post(
+        "/api/scans/preview-diff",
+        json={"repo_url": "https://github.com/org/repo"},
+        headers={"x-api-key": viewer},
+    )
+    assert r.status_code == 403
+
+
 def test_auth_me_reachable_without_login(client):
     # /api/auth/me self-resolves (401 body, but the route itself isn't capability-gated).
     assert client.get("/api/auth/me").status_code == 401  # configured → needs a credential
@@ -181,12 +230,20 @@ def test_ws_without_ticket_rejected(client):
 def test_ws_with_valid_ticket_accepted(client):
     # A viewer (has penthound:read) mints a ticket, then the socket connects and, since
     # the scan doesn't exist, the server replays empty history and closes cleanly.
-    viewer = build_principal(subject="u", display_name="u", email=None,
-                             role_names=["viewer"], source="api_key", store=role_store)
+    viewer = build_principal(
+        subject="u",
+        display_name="u",
+        email=None,
+        role_names=["viewer"],
+        source="api_key",
+        store=role_store,
+    )
     ticket = stream_tickets.issue(viewer)
     # Entering the context proves the handshake was ACCEPTED (a bad/absent ticket
     # closes with 1008 and raises on connect instead); draining then ends in a
     # disconnect once the empty-history replay closes the socket.
-    with client.websocket_connect(f"/api/scans/nope/stream?ticket={ticket}") as ws, \
-            pytest.raises(WebSocketDisconnect):
+    with (
+        client.websocket_connect(f"/api/scans/nope/stream?ticket={ticket}") as ws,
+        pytest.raises(WebSocketDisconnect),
+    ):
         _drain(ws)

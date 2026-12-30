@@ -12,11 +12,14 @@ import json
 import os
 import sqlite3
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from venery.models import Asset, Finding
+from venery.matching import match_findings
+from venery.models import Asset, Finding, FindingEvent
+from venery.posture import RESOLVED
 
 
 _SCHEMA = """
@@ -46,6 +49,16 @@ CREATE TABLE IF NOT EXISTS findings (
 );
 CREATE INDEX IF NOT EXISTS idx_findings_asset ON findings(asset_id);
 CREATE INDEX IF NOT EXISTS idx_findings_source ON findings(source);
+CREATE TABLE IF NOT EXISTS finding_events (
+    id INTEGER PRIMARY KEY,
+    finding_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    event TEXT NOT NULL,
+    scan_id TEXT,
+    detail TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY(finding_id) REFERENCES findings(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_fe_finding ON finding_events(finding_id);
 CREATE TABLE IF NOT EXISTS threat_models (
     id TEXT PRIMARY KEY,
     asset_id TEXT NOT NULL,
@@ -91,6 +104,16 @@ def _new_id() -> str:
 # Bound the code-context cache so a long-lived DB can't grow without limit; each
 # digest is up to ~MAX_TOTAL_CHARS. Oldest entries are evicted past this many rows.
 _CODE_CACHE_MAX_ROWS = 300
+
+
+@dataclass
+class ScanSyncResult:
+    """What :meth:`Store.record_scan` changed."""
+
+    confirmed: list[Finding] = field(default_factory=list)  # seen in this scan, now confirmed
+    reopened: int = 0
+    fixed: int = 0
+    not_seen: int = 0
 
 
 class Store:
@@ -324,13 +347,129 @@ class Store:
     def set_finding_status(self, finding_id: str, status: str) -> Finding | None:
         conn = self._connect()
         try:
-            conn.execute(
-                "UPDATE findings SET status = ?, updated_at = ? WHERE id = ?",
-                (status, _now(), finding_id),
-            )
-            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT * FROM findings WHERE id = ?", (finding_id,)).fetchone()
-            return _row_to_finding(row) if row else None
+            if row is None:
+                return None
+            if row["status"] != status:
+                _change_status(conn, finding_id, row["status"], status, at=_now())
+                row = conn.execute("SELECT * FROM findings WHERE id = ?", (finding_id,)).fetchone()
+            conn.commit()
+            return _row_to_finding(row)
+        finally:
+            conn.close()
+
+    def list_finding_events(self, finding_id: str) -> list[FindingEvent]:
+        """A finding's history, oldest first."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT at, event, scan_id, detail FROM finding_events"
+                " WHERE finding_id = ? ORDER BY at, id",
+                (finding_id,),
+            ).fetchall()
+            return [FindingEvent(**dict(r)) for r in rows]
+        finally:
+            conn.close()
+
+    def record_scan(
+        self,
+        *,
+        asset_id: str,
+        source: str,
+        scan_id: str,
+        scan_at: str,
+        reported: list[dict[str, Any]],
+        fixed: list[dict[str, Any]],
+        complete: bool,
+    ) -> ScanSyncResult:
+        """Merge one scan's results into an asset's findings, in one transaction.
+
+        Nothing is deleted: a scan that misses a finding only records ``not_seen``.
+        Recording the same scan again changes nothing.
+
+        - ``scan_at``: when the scan started, UTC ISO. Decides whether it is newer than
+          a status change, so an old scan can't override a later verdict.
+        - ``reported``: findings the scan confirmed, with :meth:`add_finding`'s keys. Set
+          ``retested`` when it only re-checked an earlier one, to keep the stored text.
+        - ``fixed``: earlier findings the scan re-checked and found fixed.
+        - ``complete``: whether the scan covered the whole asset, so that missing a
+          finding means something.
+        """
+        result = ScanSyncResult()
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            stored = [
+                _row_to_finding(r)
+                for r in conn.execute(
+                    "SELECT * FROM findings WHERE asset_id = ? AND source = ?", (asset_id, source)
+                )
+            ]
+            first: dict[tuple[str, str], str] = {}
+            last: dict[tuple[str, str], str] = {}
+            for r in conn.execute(
+                "SELECT e.finding_id, e.event, MIN(e.at) AS first_at, MAX(e.at) AS last_at"
+                " FROM finding_events e JOIN findings f ON f.id = e.finding_id"
+                " WHERE f.asset_id = ? AND f.source = ? GROUP BY e.finding_id, e.event",
+                (asset_id, source),
+            ):
+                first[r["finding_id"], r["event"]] = r["first_at"]
+                last[r["finding_id"], r["event"]] = r["last_at"]
+
+            def newer_than_status(f: Finding) -> bool:
+                changed_at = last.get((f.id, "status"))
+                if changed_at is None:
+                    # Changed before history existed: updated_at is the best evidence.
+                    changed_at = f.updated_at if f.status != "confirmed" else ""
+                return scan_at > changed_at
+
+            def reopens(f: Finding) -> bool:
+                return f.status == "fixed" and newer_than_status(f)
+
+            matched = match_findings(
+                reported, stored, lambda f: f.status not in RESOLVED or reopens(f)
+            )
+            seen_ids: list[str] = []
+            for i, new in enumerate(reported):
+                old = matched.get(i)
+                finding_id = old.id if old else _insert_finding(conn, asset_id, source, new)
+                seen_ids.append(finding_id)
+                _record_observation(conn, finding_id, "seen", scan_at, scan_id)
+                if old is None:
+                    continue
+                if not new.get("retested") and scan_at >= last.get((old.id, "seen"), ""):
+                    _update_finding(conn, old, new)
+                if reopens(old):
+                    _change_status(conn, old.id, old.status, "confirmed", scan_at, scan_id)
+                    result.reopened += 1
+
+            seen = set(seen_ids)
+            missed = [f for f in stored if f.id not in seen and f.status not in RESOLVED]
+            # Exact matches only: clearing the wrong finding would hide a live bug.
+            for old in match_findings(fixed, missed, lambda _f: False).values():
+                if newer_than_status(old):
+                    _change_status(conn, old.id, old.status, "fixed", scan_at, scan_id)
+                    missed.remove(old)
+                    result.fixed += 1
+            if complete:
+                for old in missed:
+                    # An older scan could not have seen what was found only later.
+                    if scan_at >= first.get((old.id, "seen"), ""):
+                        _record_observation(conn, old.id, "not_seen", scan_at, scan_id)
+                        result.not_seen += 1
+
+            result.confirmed = [
+                _row_to_finding(r)
+                for r in conn.execute(
+                    "SELECT f.* FROM findings f JOIN finding_events e ON e.finding_id = f.id"
+                    " WHERE f.asset_id = ? AND f.source = ? AND f.status = 'confirmed'"
+                    " AND e.scan_id = ? AND e.event = 'seen'",
+                    (asset_id, source, scan_id),
+                )
+            ]
+            conn.commit()
+            return result
         finally:
             conn.close()
 
@@ -569,6 +708,80 @@ class Store:
             return {"findings": findings, "threat_models": threat_models, "assets": assets}
         finally:
             conn.close()
+
+
+def _insert_finding(
+    conn: sqlite3.Connection, asset_id: str, source: str, new: dict[str, Any]
+) -> str:
+    finding_id, now = _new_id(), _now()
+    conn.execute(
+        "INSERT INTO findings (id, asset_id, source, category, title, severity,"
+        " status, description, metadata, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?)",
+        (
+            finding_id,
+            asset_id,
+            source,
+            new["category"],
+            new["title"],
+            new["severity"],
+            new["description"],
+            json.dumps(new["metadata"]),
+            now,
+            now,
+        ),
+    )
+    return finding_id
+
+
+def _update_finding(conn: sqlite3.Connection, old: Finding, new: dict[str, Any]) -> None:
+    """Take the newer report's wording and severity; leave status and identity alone."""
+    # Keep stored values the new report left out, e.g. a stable_id from a seeded scan.
+    metadata = {**old.metadata, **{k: v for k, v in new["metadata"].items() if v is not None}}
+    content = (new["category"], new["title"], new["severity"], new["description"])
+    if content == (old.category, old.title, old.severity, old.description) and (
+        metadata == old.metadata
+    ):
+        return
+    conn.execute(
+        "UPDATE findings SET category = ?, title = ?, severity = ?, description = ?,"
+        " metadata = ?, updated_at = ? WHERE id = ?",
+        (*content, json.dumps(metadata), _now(), old.id),
+    )
+
+
+def _change_status(
+    conn: sqlite3.Connection,
+    finding_id: str,
+    old: str,
+    new: str,
+    at: str,
+    scan_id: str | None = None,
+) -> None:
+    conn.execute(
+        "UPDATE findings SET status = ?, updated_at = ? WHERE id = ?", (new, _now(), finding_id)
+    )
+    conn.execute(
+        "INSERT INTO finding_events (finding_id, at, event, scan_id, detail)"
+        " VALUES (?, ?, 'status', ?, ?)",
+        (finding_id, at, scan_id, f"{old} → {new}"),
+    )
+
+
+def _record_observation(
+    conn: sqlite3.Connection, finding_id: str, event: str, at: str, scan_id: str
+) -> None:
+    """Record whether a scan saw a finding, replacing what it recorded before."""
+    updated = conn.execute(
+        "UPDATE finding_events SET event = ?, at = ?"
+        " WHERE finding_id = ? AND scan_id = ? AND event IN ('seen', 'not_seen')",
+        (event, at, finding_id, scan_id),
+    )
+    if updated.rowcount == 0:
+        conn.execute(
+            "INSERT INTO finding_events (finding_id, at, event, scan_id) VALUES (?, ?, ?, ?)",
+            (finding_id, at, event, scan_id),
+        )
 
 
 def _row_to_asset(row: sqlite3.Row) -> Asset:

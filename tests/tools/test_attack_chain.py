@@ -78,8 +78,24 @@ def _tracer_with_findings(tmp_path):
     t = Tracer("test-chain")
     t._run_dir = tmp_path  # avoid writing under penthound_runs/
     t.vulnerability_reports = [
-        {"id": "vuln-0001", "title": "SSRF", "severity": "medium", "cwe": "CWE-918", "stable_id": "a"},
-        {"id": "vuln-0002", "title": "Deser RCE", "severity": "high", "cwe": "CWE-502", "stable_id": "b"},
+        {
+            "id": "vuln-0001",
+            "title": "SSRF",
+            "severity": "medium",
+            "cwe": "CWE-918",
+            "stable_id": "a",
+            "verified": True,
+            "judge_verdict": "accepted",
+        },
+        {
+            "id": "vuln-0002",
+            "title": "Deser RCE",
+            "severity": "high",
+            "cwe": "CWE-502",
+            "stable_id": "b",
+            "verified": True,
+            "judge_verdict": "accepted",
+        },
     ]
     return t
 
@@ -109,12 +125,15 @@ def test_report_attack_chain_records_and_uplifts(tmp_path) -> None:
     finally:
         set_global_tracer(None)
     assert res["success"] is True
+    assert res["judge_verdict"] == "accepted"
     assert len(t.exploit_chains) == 1
     chain = t.exploit_chains[0]
     assert chain["steps"] == ["vuln-0001", "vuln-0002"]
     assert chain["base_severity"] == "high"
     assert chain["chain_severity"] == "critical"  # uplifted from high
+    assert chain["judge_verdict"] == "accepted"
     assert (tmp_path / "exploit_chains.json").exists()
+    assert (tmp_path / "attack_graph.json").exists()
 
 
 def test_report_attack_chain_rejects_short_and_unknown(tmp_path) -> None:
@@ -125,7 +144,73 @@ def test_report_attack_chain_rejects_short_and_unknown(tmp_path) -> None:
     set_global_tracer(t)
     try:
         assert report_attack_chain("n", "o", "vuln-0001")["success"] is False  # needs >=2
-        assert report_attack_chain("n", "o", "vuln-0001,vuln-9999")["success"] is False  # unknown id
+        assert (
+            report_attack_chain("n", "o", "vuln-0001,vuln-9999")["success"] is False
+        )  # unknown id
         assert t.exploit_chains == []  # nothing recorded on failure
     finally:
         set_global_tracer(None)
+
+
+def test_report_attack_chain_rejects_unverified_steps(tmp_path) -> None:
+    from penthound.telemetry.tracer import set_global_tracer
+    from penthound.tools.reporting.reporting_actions import report_attack_chain
+
+    t = _tracer_with_findings(tmp_path)
+    t.vulnerability_reports[0]["judge_verdict"] = "needs_evidence"
+    t.vulnerability_reports[0]["verified"] = False
+    set_global_tracer(t)
+    try:
+        res = report_attack_chain(
+            name="Unproven chain",
+            objective="capture flag",
+            finding_ids="vuln-0001,vuln-0002",
+        )
+    finally:
+        set_global_tracer(None)
+    assert res["success"] is False
+    assert res["judge_verdict"] == "rejected"
+    assert t.exploit_chains == []
+
+
+def test_report_attack_chain_rejects_unmet_preconditions(tmp_path) -> None:
+    from penthound.telemetry.tracer import set_global_tracer
+    from penthound.tools.reporting.reporting_actions import report_attack_chain
+
+    t = _tracer_with_findings(tmp_path)
+    # Step 2 requires credentials that step 1 (SSRF) never provides.
+    t.vulnerability_reports[1]["preconditions"] = ["credentials"]
+    set_global_tracer(t)
+    try:
+        res = report_attack_chain(
+            name="Broken capability chain",
+            objective="capture flag",
+            finding_ids="vuln-0001,vuln-0002",
+        )
+    finally:
+        set_global_tracer(None)
+    assert res["success"] is False
+    assert res["judge_verdict"] == "rejected"
+    assert any("unmet precondition" in reason for reason in res["judge_reasons"])
+    assert t.exploit_chains == []
+
+
+def test_report_attack_chain_accepts_satisfied_preconditions(tmp_path) -> None:
+    from penthound.telemetry.tracer import set_global_tracer
+    from penthound.tools.reporting.reporting_actions import report_attack_chain
+
+    t = _tracer_with_findings(tmp_path)
+    # SSRF (CWE-918) grants internal_http + network_access.
+    t.vulnerability_reports[1]["preconditions"] = ["internal_http"]
+    set_global_tracer(t)
+    try:
+        res = report_attack_chain(
+            name="SSRF to RCE",
+            objective="code execution",
+            finding_ids="vuln-0001,vuln-0002",
+        )
+    finally:
+        set_global_tracer(None)
+    assert res["success"] is True
+    graph = t.get_attack_graph_dict()
+    assert graph["chains"] and graph["chains"][0]["steps"] == ["vuln-0001", "vuln-0002"]

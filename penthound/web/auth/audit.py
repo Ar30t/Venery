@@ -72,6 +72,7 @@ def read_recent(limit: int = 100) -> list[dict[str, Any]]:
     events.reverse()
     return events
 
+
 # State-changing methods are always audited; reads only when denied.
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 _TRUTHY = {"1", "true", "yes", "on"}

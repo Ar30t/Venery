@@ -41,9 +41,7 @@ def test_sanitize_git_repository_credentials_scrubs_origin(tmp_path: Path) -> No
 
     with patch("penthound.utils.scan._run_git_command") as mock_git:
         mock_git.return_value.returncode = 0
-        sanitize_git_repository_credentials(
-            repo_path, "https://github.com/org/repo.git"
-        )
+        sanitize_git_repository_credentials(repo_path, "https://github.com/org/repo.git")
 
     config_text = (repo_path / ".git" / "config").read_text(encoding="utf-8")
     assert "super-secret" not in config_text
@@ -75,9 +73,7 @@ def test_sanitize_git_repository_credentials_scrubs_submodule_config(tmp_path: P
 
     with patch("penthound.utils.scan._run_git_command") as mock_git:
         mock_git.return_value.returncode = 0
-        sanitize_git_repository_credentials(
-            repo_path, "https://github.com/org/repo.git"
-        )
+        sanitize_git_repository_credentials(repo_path, "https://github.com/org/repo.git")
 
     sub_text = submodule_config.read_text(encoding="utf-8")
     assert "gl-secret" not in sub_text

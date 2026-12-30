@@ -158,9 +158,7 @@ def sanitize_model_info(info: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # Registration
 # --------------------------------------------------------------------------- #
-def _merge_preserving_capabilities(
-    model_id: str, info: dict[str, Any]
-) -> dict[str, Any]:
+def _merge_preserving_capabilities(model_id: str, info: dict[str, Any]) -> dict[str, Any]:
     """Merge ``info`` onto litellm's existing entry for ``model_id`` so a custom entry
     never silently DISABLES a capability the built-in table already advertises.
 

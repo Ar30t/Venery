@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -23,6 +24,7 @@ from penthound.web.services.scan_manager import (
     scan_manager,
 )
 from venery.correlate import correlate
+from venery.matching import is_repeat
 from venery.store import store
 
 
@@ -76,10 +78,77 @@ def _scan_asset(detail: dict[str, Any]) -> tuple[str, str, str] | None:
     return ("url", ident, detail.get("run_name", ident))
 
 
-def _sync_scan_to_store(detail: dict[str, Any], findings: list[dict[str, Any]]) -> dict[str, Any]:
+def _scan_started_at(detail: dict[str, Any]) -> str:
+    """The scan's start as UTC ISO, comparable with the store's timestamps."""
+    try:
+        started = datetime.fromisoformat(str(detail.get("start_time")))
+    except ValueError:
+        return datetime.now(UTC).isoformat()
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=UTC)
+    return started.astimezone(UTC).isoformat()
+
+
+def _to_store_finding(f: dict[str, Any], seed_ids: list[str]) -> dict[str, Any]:
+    sev = str(f.get("severity") or "medium").lower()
+    code_locations = f.get("code_locations") or [{}]
+    metadata: dict[str, Any] = {
+        "endpoint": f.get("endpoint"),
+        "method": f.get("method"),
+        "cve": f.get("cve"),
+        "cwe": f.get("cwe"),
+    }
+    # Source findings often have no endpoint; the file then says where they are.
+    if code_locations[0].get("file"):
+        metadata["location"] = code_locations[0]["file"]
+    # Match the "[#<id>]" tag the instructions ask the agent to cite — not a bare
+    # substring — so one seed id can't false-match as a substring of another and an
+    # incidental hex blob can't false-stamp. If a finding cites several, the first (in
+    # seed order) wins; the rest fall through to correlate's keyword tier.
+    haystack = f"{f.get('title') or ''} {f.get('description') or ''}"
+    echoed = next((sid for sid in seed_ids if sid and f"[#{sid}]" in haystack), None)
+    if echoed:
+        metadata["stable_id"] = echoed
+    return {
+        "title": str(f.get("title") or "Finding"),
+        "category": str(f.get("cwe") or "vulnerability"),
+        "severity": sev if sev in _SEVERITIES else "medium",
+        "description": str(f.get("description") or ""),
+        "metadata": metadata,
+    }
+
+
+def _retest_verdicts(scan_id: str, detail: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """A rerun's ``(verdict, parent finding)`` pairs; empty for an ordinary scan."""
+    retest = scan_manager.get_prior_validations(scan_id)
+    validations = retest["validations"]
+    if not validations:
+        return []
+    parent_id = (detail.get("scan_config") or {}).get("parent_run_id")
+    # The rerun keeps only a compact copy; prefer the parent's full report if it's there.
+    full = {f.get("id"): f for f in scan_manager.get_findings(parent_id)} if parent_id else {}
+    return [
+        (str(validations[p["id"]].get("status")), full.get(p["id"], p))
+        for p in retest["prior_findings"]
+        if p.get("id") in validations
+    ]
+
+
+def _sync_scan_to_store(
+    detail: dict[str, Any],
+    findings: list[dict[str, Any]],
+    retests: list[tuple[str, dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
     asset_info = _scan_asset(detail)
     if asset_info is None:
-        return {"synced": 0, "confirmed_threats": 0, "asset_id": None}
+        return {
+            "synced": 0,
+            "confirmed_threats": 0,
+            "reopened": 0,
+            "fixed": 0,
+            "not_seen": 0,
+            "asset_id": None,
+        }
     kind, identifier, name = asset_info
     asset = store.upsert_asset(kind, identifier, name=name, metadata={"module": "penthound"})
 
@@ -94,40 +163,33 @@ def _sync_scan_to_store(detail: dict[str, Any], findings: list[dict[str, Any]]) 
         if isinstance(s, dict) and s.get("stable_id")
     ]
 
-    store.delete_findings(asset_id=asset.id, source="penthound")
-    for f in findings:
-        sev = str(f.get("severity") or "medium").lower()
-        if sev not in _SEVERITIES:
-            sev = "medium"
-        metadata: dict[str, Any] = {
-            "endpoint": f.get("endpoint"),
-            "method": f.get("method"),
-            "cve": f.get("cve"),
-            "cwe": f.get("cwe"),
-        }
-        # Match the "[#<id>]" tag the instructions ask the agent to cite — not a bare
-        # substring — so one seed id can't false-match as a substring of another and an
-        # incidental hex blob can't false-stamp. If a finding cites several, the first (in
-        # seed order) wins; the rest fall through to correlate's keyword tier.
-        haystack = f"{f.get('title') or ''} {f.get('description') or ''}"
-        echoed = next((sid for sid in seed_ids if sid and f"[#{sid}]" in haystack), None)
-        if echoed:
-            metadata["stable_id"] = echoed
-        store.add_finding(
-            str(f.get("title") or "Finding"),
-            source="penthound",
-            asset_id=asset.id,
-            category=str(f.get("cwe") or "vulnerability"),
-            severity=sev,
-            status="confirmed",
-            description=str(f.get("description") or ""),
-            metadata=metadata,
-        )
+    reported = [_to_store_finding(f, seed_ids) for f in findings]
+    fixed = []
+    for verdict, prior in retests or []:
+        rechecked = _to_store_finding(prior, seed_ids)
+        if verdict == "fixed":
+            fixed.append(rechecked)
+        elif verdict in ("confirmed", "partial") and not any(
+            is_repeat(rechecked, r) for r in reported
+        ):
+            reported.append({**rechecked, "retested": True})
+
+    scan_config = detail.get("scan_config") or {}
+    outcome = store.record_scan(
+        asset_id=asset.id,
+        source="penthound",
+        scan_id=str(detail.get("id") or detail.get("run_name")),
+        scan_at=_scan_started_at(detail),
+        reported=reported,
+        fixed=fixed,
+        # A stopped scan or a diff-only one says nothing about findings it didn't report.
+        complete=detail.get("status") == "completed"
+        and not (scan_config.get("diff_scope") or {}).get("active"),
+    )
 
     # Close the loop: confirm predicted threats that match a real finding.
-    penthound_findings = store.list_findings(asset_id=asset.id, source="penthound")
     predicted = store.list_findings(asset_id=asset.id, source="lymer", status="predicted")
-    confirmed_ids = correlate(predicted, penthound_findings)
+    confirmed_ids = correlate(predicted, outcome.confirmed)
     for fid in confirmed_ids:
         store.set_finding_status(fid, "confirmed")
 
@@ -150,6 +212,9 @@ def _sync_scan_to_store(detail: dict[str, Any], findings: list[dict[str, Any]]) 
         "asset_id": asset.id,
         "synced": len(findings),
         "confirmed_threats": len(confirmed_ids),
+        "reopened": outcome.reopened,
+        "fixed": outcome.fixed,
+        "not_seen": outcome.not_seen,
     }
 
 
@@ -205,15 +270,32 @@ async def get_findings(scan_id: str) -> list[dict[str, Any]]:
     return scan_manager.get_findings(scan_id)
 
 
+@router.get("/{scan_id}/attack-graph", dependencies=_guard)
+async def get_attack_graph(scan_id: str) -> dict[str, Any]:
+    if scan_manager.get_scan(scan_id) is None:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    return scan_manager.get_attack_graph(scan_id)
+
+
+@router.get("/{scan_id}/proofs/{report_id}", dependencies=_guard)
+async def get_proof_certificate(scan_id: str, report_id: str) -> dict[str, Any]:
+    certificate = scan_manager.get_proof_certificate(scan_id, report_id)
+    if certificate is None:
+        raise HTTPException(status_code=404, detail="Proof certificate not found")
+    return certificate
+
+
 @router.post("/{scan_id}/sync-findings", dependencies=_guard)
 async def sync_scan_findings(scan_id: str) -> dict[str, Any]:
-    """Persist this scan's findings to the shared store (source=penthound, confirmed),
-    and confirm any matching predicted Lymer threats on the same asset."""
+    """Merge this scan's findings into the shared store (source=penthound), keeping
+    earlier findings and their history, and confirm any matching predicted Lymer threats
+    on the same asset."""
     detail = scan_manager.get_scan(scan_id)
     if not detail:
         raise HTTPException(status_code=404, detail="Scan not found")
     findings = scan_manager.get_findings(scan_id)
-    return await asyncio.to_thread(_sync_scan_to_store, detail, findings)
+    retests = _retest_verdicts(scan_id, detail)
+    return await asyncio.to_thread(_sync_scan_to_store, detail, findings, retests)
 
 
 @router.get("/{scan_id}/events", dependencies=_guard)

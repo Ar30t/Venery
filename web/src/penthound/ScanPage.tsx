@@ -1,4 +1,13 @@
-import { FormEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FormEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, PriorValidation, ScanDetail, ScanEvent, ScanMode } from "../api";
 import { confirmDialog } from "../components/ConfirmDialog";
@@ -18,7 +27,18 @@ const FINDING_SHOWN_KEYS = new Set([
   "description",
   "verified",
   "verification_evidence",
+  "proof_status",
+  "judge_verdict",
+  "judge_reasons",
+  "judge_checks",
+  "proof_certificate_id",
+  "preconditions",
+  "capabilities_gained",
 ]);
+
+function isNearBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= 80;
+}
 
 type FeedFilter = "all" | "finding" | "tool" | "agent";
 type FindingFilter = "all" | "verified" | "crithigh";
@@ -36,6 +56,15 @@ const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"] as const;
 function normalizeSeverity(value: unknown): string {
   const s = String(value ?? "info").toLowerCase();
   return s in SEVERITY_RANK ? s : "info";
+}
+
+// Judge gate verdict: independent proof acceptance (accepted / needs evidence / rejected).
+function judgeLabel(finding: Record<string, unknown>): string | null {
+  const verdict = String(finding.judge_verdict ?? "").toLowerCase();
+  if (verdict === "accepted") return "Accepted";
+  if (verdict === "needs_evidence") return "Needs evidence";
+  if (verdict === "rejected") return "Rejected";
+  return null;
 }
 
 const numberFmt = new Intl.NumberFormat(undefined, {
@@ -449,6 +478,10 @@ export default function ScanPage() {
   const [syncing, setSyncing] = useState(false);
   const feedEndRef = useRef<HTMLDivElement>(null);
   const feedContainerRef = useRef<HTMLElement>(null);
+  const [activityMaximized, setActivityMaximized] = useState(false);
+  const activityPanelRef = useRef<HTMLElement>(null);
+  // Whether the feed was following the tail just before the panel was resized.
+  const followTailRef = useRef(false);
   const eventSeq = useRef(0);
   const selectedAgentRef = useRef<string | null>(null);
   selectedAgentRef.current = selectedAgent;
@@ -546,9 +579,24 @@ export default function ScanPage() {
     // instant scroll (not smooth): streaming deltas fire many times a second, and
     // queuing back-to-back smooth animations compounds jank and fights scrolling.
     const el = feedContainerRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight > 80) return;
+    if (el && !isNearBottom(el)) return;
     feedEndRef.current?.scrollIntoView({ behavior: "auto" });
   }, [feedEntries, liveStream]);
+
+  const resizeActivity = useCallback((maximized: boolean) => {
+    const el = feedContainerRef.current;
+    followTailRef.current = el !== null && isNearBottom(el);
+    setActivityMaximized(maximized);
+  }, []);
+  const restoreActivity = useCallback(() => resizeActivity(false), [resizeActivity]);
+  useModalA11y(activityMaximized, activityPanelRef, restoreActivity);
+
+  // Shrinking the panel leaves a feed that was at the bottom short of it, which
+  // would silently stop auto-scroll. Put it back before paint.
+  useLayoutEffect(() => {
+    const el = feedContainerRef.current;
+    if (el && followTailRef.current) el.scrollTop = el.scrollHeight;
+  }, [activityMaximized]);
 
   // The sync banner is only ever a success confirmation (failures route to
   // actionError), so let it auto-dismiss instead of lingering forever.
@@ -1005,6 +1053,9 @@ export default function ScanPage() {
                             r.confirmed_threats === 1 ? "" : "s"
                           }`
                         : "") +
+                      (r.reopened ? ` · ${r.reopened} fixed earlier, now reopened` : "") +
+                      (r.fixed ? ` · ${r.fixed} marked fixed` : "") +
+                      (r.not_seen ? ` · ${r.not_seen} earlier not seen, kept` : "") +
                       "."
                   );
                 } catch (e) {
@@ -1293,7 +1344,14 @@ export default function ScanPage() {
             </ul>
           </aside>
 
-          <section className="panel panel--activity">
+          <section
+            ref={activityPanelRef}
+            className={`panel panel--activity${activityMaximized ? " panel--maximized" : ""}`}
+            role={activityMaximized ? "dialog" : undefined}
+            aria-modal={activityMaximized || undefined}
+            aria-label={activityMaximized ? "Activity" : undefined}
+            tabIndex={activityMaximized ? -1 : undefined}
+          >
             <div className="panel__head">
               <h3>Activity</h3>
               {pinned && selectedAgentRecord ? (
@@ -1308,6 +1366,18 @@ export default function ScanPage() {
                   </span>
                 )
               )}
+              <button
+                type="button"
+                className="btn btn-secondary btn--sm"
+                onClick={() => resizeActivity(!activityMaximized)}
+                title={
+                  activityMaximized
+                    ? "Return to the scan layout (Esc)"
+                    : "Expand activity to fill the window"
+                }
+              >
+                {activityMaximized ? "Restore" : "Maximize"}
+              </button>
             </div>
             <div
               className="feed-filter"
@@ -1469,7 +1539,11 @@ export default function ScanPage() {
                         </span>
                       </div>
                       <p className="finding-card__meta">
-                        {f.verified === true ? "Verified" : "Unverified"}
+                        {judgeLabel(f)
+                          ? `Judge: ${judgeLabel(f)}`
+                          : f.verified === true
+                            ? "Verified"
+                            : "Unverified"}
                         {" · CVSS "}
                         {String(f.cvss ?? "—")}
                         {f.cwe ? ` · ${String(f.cwe)}` : ""}
@@ -1509,6 +1583,16 @@ export default function ScanPage() {
                   <span>PoC status</span>{" "}
                   {activeFinding.verified === true ? "Machine verified" : "Agent claimed (unverified)"}
                 </p>
+                {judgeLabel(activeFinding) && (
+                  <p className="finding-detail__meta">
+                    <span>Judge gate</span> {judgeLabel(activeFinding)}
+                  </p>
+                )}
+                {activeFinding.proof_status != null && String(activeFinding.proof_status) !== "" && (
+                  <p className="finding-detail__meta">
+                    <span>Proof</span> {String(activeFinding.proof_status)}
+                  </p>
+                )}
                 {activeFinding.verification_evidence != null &&
                   typeof activeFinding.verification_evidence === "object" && (
                     <div className="finding-detail__text">
@@ -1578,6 +1662,19 @@ export default function ScanPage() {
                     : "Agent claimed (unverified)"}
                 </dd>
               </div>
+              {judgeLabel(activeFinding) ? (
+                <div>
+                  <dt>Judge gate</dt>
+                  <dd>{judgeLabel(activeFinding)}</dd>
+                </div>
+              ) : null}
+              {activeFinding.proof_status != null &&
+              String(activeFinding.proof_status) !== "" ? (
+                <div>
+                  <dt>Proof status</dt>
+                  <dd>{String(activeFinding.proof_status)}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>CVSS</dt>
                 <dd>{String(activeFinding.cvss ?? "—")}</dd>
@@ -1602,6 +1699,18 @@ export default function ScanPage() {
                 {String(activeFinding.description || "No description provided for this finding.")}
               </p>
             </section>
+
+            {Array.isArray(activeFinding.judge_reasons) &&
+              activeFinding.judge_reasons.length > 0 && (
+                <section className="pwn-modal__section">
+                  <h4>Judge gate</h4>
+                  <ul className="pwn-modal__desc">
+                    {(activeFinding.judge_reasons as unknown[]).map((reason, index) => (
+                      <li key={index}>{String(reason)}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
             {activeFinding.verification_evidence != null &&
               typeof activeFinding.verification_evidence === "object" &&

@@ -44,8 +44,7 @@ def test_persist_carries_status_forward_and_versions(
 
     asset_id = lymer_api._persist_sync(_model(_t("x", "SQLi"), _t("y", "XSS")), "system", "Sys")
     findings = {
-        f.metadata["stable_id"]: f
-        for f in store.list_findings(asset_id=asset_id, source="lymer")
+        f.metadata["stable_id"]: f for f in store.list_findings(asset_id=asset_id, source="lymer")
     }
     assert findings["x"].status == "predicted"
 
@@ -56,8 +55,7 @@ def test_persist_carries_status_forward_and_versions(
     remodel = _model(_t("x", "SQL injection (reworded)"), _t("z", "SSRF"))
     lymer_api._persist_sync(remodel, "system", "Sys")
     after = {
-        f.metadata["stable_id"]: f
-        for f in store.list_findings(asset_id=asset_id, source="lymer")
+        f.metadata["stable_id"]: f for f in store.list_findings(asset_id=asset_id, source="lymer")
     }
     assert set(after) == {"x", "z"}  # y dropped, z added
     assert after["x"].status == "confirmed"  # human verdict carried forward, not reset
@@ -94,8 +92,7 @@ def test_persist_retires_triaged_vanished_threat_instead_of_deleting(
 
     asset_id = lymer_api._persist_sync(_model(_t("x", "SQLi"), _t("y", "XSS")), "system", "Sys")
     findings = {
-        f.metadata["stable_id"]: f
-        for f in store.list_findings(asset_id=asset_id, source="lymer")
+        f.metadata["stable_id"]: f for f in store.list_findings(asset_id=asset_id, source="lymer")
     }
     # An operator confirms y; x is left untouched (still "predicted").
     store.set_finding_status(findings["y"].id, "confirmed")
@@ -104,8 +101,7 @@ def test_persist_retires_triaged_vanished_threat_instead_of_deleting(
     # them), z is new.
     lymer_api._persist_sync(_model(_t("z", "SSRF")), "system", "Sys")
     after = {
-        f.metadata["stable_id"]: f
-        for f in store.list_findings(asset_id=asset_id, source="lymer")
+        f.metadata["stable_id"]: f for f in store.list_findings(asset_id=asset_id, source="lymer")
     }
     # x (never triaged) drops; y (triaged) is RETAINED, not silently deleted.
     assert set(after) == {"y", "z"}
@@ -129,8 +125,7 @@ def test_persist_unretires_a_reappearing_threat(
     lymer_api._persist_sync(_model(_t("z", "SSRF")), "system", "Sys")
     lymer_api._persist_sync(_model(_t("y", "XSS"), _t("z", "SSRF")), "system", "Sys")
     after = {
-        f.metadata["stable_id"]: f
-        for f in store.list_findings(asset_id=asset_id, source="lymer")
+        f.metadata["stable_id"]: f for f in store.list_findings(asset_id=asset_id, source="lymer")
     }
     # Its pre-retirement verdict is restored, and the retirement marker is cleared.
     assert after["y"].status == "mitigated"
@@ -180,7 +175,9 @@ def test_seeded_scan_stamps_echoed_stable_id_and_closes_the_loop(
 
     # Lymer predicted a threat for this target (keyword-free title so ONLY the
     # deterministic tier can close the loop — proving the stamp, not keyword overlap).
-    lymer_api._persist_sync(_model(_t("seed-42", "register drift")), "url", "https://app.example.com")
+    lymer_api._persist_sync(
+        _model(_t("seed-42", "register drift")), "url", "https://app.example.com"
+    )
 
     # A Penthound scan seeded with that threat confirms a finding that ECHOES its [#seed-42] tag.
     detail = {
@@ -188,14 +185,22 @@ def test_seeded_scan_stamps_echoed_stable_id_and_closes_the_loop(
         "scan_config": {
             "targets": [{"type": "url", "original": "https://app.example.com"}],
             "seed_threats": [
-                {"stable_id": "seed-42", "title": "register drift", "component": "API",
-                 "stride": "Tampering", "severity": "medium"}
+                {
+                    "stable_id": "seed-42",
+                    "title": "register drift",
+                    "component": "API",
+                    "stride": "Tampering",
+                    "severity": "medium",
+                }
             ],
         },
     }
     findings = [
-        {"title": "unrelated finding wording", "severity": "medium",
-         "description": "confirms the seeded threat [#seed-42] here"}
+        {
+            "title": "unrelated finding wording",
+            "severity": "medium",
+            "description": "confirms the seeded threat [#seed-42] here",
+        }
     ]
     result = scans_api._sync_scan_to_store(detail, findings)
 
@@ -223,8 +228,13 @@ def test_seeded_scan_without_echo_does_not_stamp_but_keyword_still_confirms(
         "scan_config": {
             "targets": [{"type": "url", "original": "https://app.example.com"}],
             "seed_threats": [
-                {"stable_id": "seed-99", "title": "SQL injection risk", "component": "API",
-                 "stride": "Tampering", "severity": "high"}
+                {
+                    "stable_id": "seed-99",
+                    "title": "SQL injection risk",
+                    "component": "API",
+                    "stride": "Tampering",
+                    "severity": "high",
+                }
             ],
         },
     }
@@ -254,8 +264,13 @@ def test_get_scan_surfaces_seed_threats_in_scan_config() -> None:
             "scan_id": "seeded-run",
             "targets": [{"type": "url", "original": "https://app.example.com"}],
             "seed_threats": [
-                {"stable_id": "seed-1", "title": "t", "component": "c",
-                 "stride": "Spoofing", "severity": "high"}
+                {
+                    "stable_id": "seed-1",
+                    "title": "t",
+                    "component": "c",
+                    "stride": "Spoofing",
+                    "severity": "high",
+                }
             ],
         }
     )

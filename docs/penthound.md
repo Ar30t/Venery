@@ -108,7 +108,8 @@ When the conversation exceeds ~90% of `MAX_TOTAL_TOKENS` (100k), older messages
 (beyond the most recent 15) are summarized in chunks via a dedicated LLM call. The
 summary prompt is security-focused: it preserves vulnerabilities, attack vectors,
 exact URLs/paths/parameters/payloads, credentials/tokens, tool outputs, decisions,
-and dead ends. All system messages and the most recent turns are kept verbatim.
+and dead ends. All system messages and the most recent turns are kept verbatim. If a
+summary call fails, that chunk is kept as shortened excerpts of every message.
 Images beyond the newest 3 are demoted to text placeholders.
 
 ### Cost & token tracking
@@ -251,12 +252,34 @@ On report creation:
    `proven`; one that runs but does **not** fire → `refuted` (a false-positive
    signal — the finding is recorded but **demoted**, and the agent is told it is
    unproven); no/unparsable criterion, sandbox-unavailable, or execution error →
-   `unverified`. The legacy `verified` bool is kept (`= proven`) so DefectDojo, the
-   store, the UI, and the run loader are unchanged.
+   `unverified`. Unfinished/timeout/crashed executions never prove a negative or
+   control-based criterion (marker absence on a crashed run is not proof), and the
+   `verified` bool is true only when the verdict is `proven` **and** the judge gate
+   accepts it.
 4. The finding (with `verified`, `verification_status`, the criterion echo, and the
    captured stdout/stderr/exit-code in `verification_evidence`) is persisted by the
    `Tracer`. Verification is **best-effort**: a verifier failure never drops a real
    finding — it is recorded `unverified`.
+5. **Independent judge gate** (`judge.py`): re-evaluates the criterion from the
+   captured evidence (it does not trust the verifier's reported verdict or the
+   `verified` flag), requires a completed execution and a valid criterion, and emits
+   `judge_verdict` ∈ `accepted` / `needs_evidence` / `rejected` with machine-readable
+   `judge_reasons` and `required_actions`. Only `accepted` findings are marked
+   `verified` and admitted as facts to the attack graph; rejected/unproven findings
+   are still persisted for audit but can never be chained as confirmed steps.
+6. **Proof certificate** (`proof.py`): every report gets a deterministic,
+   hash-addressed certificate (PoC/criterion/control/evidence SHA-256 + verdict)
+   written to `penthound_runs/<run>/proofs/<report_id>.json` and referenced by
+   `proof_certificate_id`; `verify_certificate()` detects tampering.
+7. **Proof-backed attack graph** (`attack_graph.py`): judge-accepted findings become
+   actions with declared `preconditions` / `capabilities_gained` (merged with
+   CWE-derived defaults and capability implications). Edges connect actions via
+   capabilities; `report_attack_chain` rejects chains containing unverified findings
+   or unmet preconditions; `query_attack_graph` lets agents inspect confirmed /
+   reachable capabilities, unmet preconditions, and `find_paths` from starting facts
+   to a goal (e.g. `code_execution`). Persisted to `attack_graph.json` and exposed
+   via `GET /api/scans/{id}/attack-graph` and
+   `GET /api/scans/{id}/proofs/{report_id}`.
 
 If the sandbox is not available, verification is **silently skipped**
 (`verified=false`, `verification_status=unverified`, `status=skipped`) — the report

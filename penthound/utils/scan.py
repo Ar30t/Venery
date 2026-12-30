@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -275,7 +276,23 @@ def _resolve_default_branch_name(repo_path: Path, env: dict[str, str]) -> str | 
     return None
 
 
+# Every path component must start with a non-dash: the "origin/" prefix is stripped
+# before the name reaches git, so "origin/--upload-pack=x" is as dangerous as
+# "--upload-pack=x" (and `git check-ref-format` accepts it).
+_BASE_REF_COMPONENT = r"[\w.@+#][\w.@+#=%,~^-]*"
+_BASE_REF_RE = re.compile(rf"{_BASE_REF_COMPONENT}(?:/{_BASE_REF_COMPONENT})*")
+
+
+def validate_base_ref(ref: str | None) -> str | None:
+    """Return ``ref`` unchanged, or raise ValueError if git could misread it."""
+    value = (ref or "").strip()
+    if value and (".." in value or not _BASE_REF_RE.fullmatch(value)):
+        raise ValueError(f"Invalid base ref: {value!r}")
+    return ref
+
+
 def _normalize_user_base_ref(ref: str) -> str:
+    validate_base_ref(ref)
     value = ref.strip()
     if not value:
         return value
@@ -317,7 +334,10 @@ def prepare_repo_for_diff_scope(repo_path: Path, diff_base: str | None) -> None:
         remote_ref = f"refs/remotes/origin/{branch}"
         if _git_ref_exists(repo_path, remote_ref):
             continue
-        _run_git_command(repo_path, ["fetch", "origin", branch], check=False)
+        # A full refspec can't be parsed as an option, whatever the branch is called.
+        _run_git_command(
+            repo_path, ["fetch", "origin", f"+refs/heads/{branch}:{remote_ref}"], check=False
+        )
 
 
 def _resolve_base_ref(repo_path: Path, diff_base: str | None, env: dict[str, str]) -> str:
@@ -603,7 +623,8 @@ def preview_diff_scope_for_repo(
     diff_base: str | None = None,
 ) -> dict[str, Any]:
     """Clone a repo and return diff-scope metadata without starting a scan."""
-    run_name = f"preview-{int(datetime.now(UTC).timestamp())}"
+    # Random suffix: a same-second preview would otherwise wipe this one's clone.
+    run_name = f"preview-{int(datetime.now(UTC).timestamp())}-{secrets.token_hex(4)}"
     cloned_path = clone_repository(
         repo_url,
         run_name,
@@ -887,9 +908,43 @@ def infer_target_type(target: str) -> tuple[str, dict[str, str]]:  # noqa: PLR09
     )
 
 
+def resolve_local_code_path(path_str: str) -> str:
+    """Resolve a local_code target, or raise ValueError if scans may not read it.
+
+    The directory is copied into the sandbox, so an unrestricted path would hand the
+    server's own files (saved keys, service-account token) to anyone who can scan.
+    """
+    from penthound.config import Config
+
+    configured_root = Config.get("penthound_local_code_root")
+    if not configured_root:
+        raise ValueError(
+            "Local directory targets are disabled. Set PENTHOUND_LOCAL_CODE_ROOT on the "
+            "server to allow directories under it."
+        )
+
+    root = Path(configured_root).expanduser().resolve()
+    path = Path(path_str).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError(f"Local directory targets must be inside {root}")
+
+    for private in (
+        Config.config_dir(),
+        Path("/var/run/secrets"),
+        Path("/run/secrets"),
+        Path("/proc"),
+        Path("/sys"),
+    ):
+        resolved = private.resolve()
+        if path.is_relative_to(resolved) or resolved.is_relative_to(path):
+            raise ValueError(f"{path} holds server credentials and can't be scanned")
+    return str(path)
+
+
 def sanitize_name(name: str) -> str:
     sanitized = re.sub(r"[^A-Za-z0-9._-]", "-", name.strip())
-    return sanitized or "target"
+    # "." and ".." would escape the directory this name is joined to.
+    return sanitized if sanitized.strip(".") else "target"
 
 
 def derive_repo_base_name(repo_url: str) -> str:
@@ -1036,8 +1091,66 @@ def _ssh_repo_to_https(repo_url: str) -> str:
     return f"https://{host_part}/{path_part}.git"
 
 
+def _trusted_git_hosts() -> set[str]:
+    from penthound.config import Config
+
+    hosts = (Config.get("penthound_git_hosts") or "").split(",")
+    return {host.strip().lower() for host in hosts if host.strip()}
+
+
+_GIT_HOST_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?")
+
+
+def _clone_network_config(clone_url: str) -> list[str]:
+    """Return ``git clone`` options that keep it on the host we checked.
+
+    Raises ValueError for non-http(s) URLs (local paths, file://, ssh://) and for
+    untrusted hosts that resolve to a non-public address. Those hosts are also pinned
+    to the checked addresses with redirects off, so neither DNS rebinding nor a
+    redirect can lead to an internal service. ``--config`` persists into the clone,
+    which covers the later fetch as well.
+    """
+    parsed = urlparse(clone_url)
+    host = parsed.hostname or ""
+    if (
+        parsed.scheme not in ("http", "https")
+        or not _GIT_HOST_RE.fullmatch(host)
+        # urlparse and git disagree about where the host ends in such URLs.
+        or re.search(r"[\s\\\x00-\x1f\x7f]", clone_url)
+    ):
+        raise ValueError(
+            "Unsupported repository URL. Use https://host/org/repo or git@host:org/repo.git"
+        )
+    if host in _trusted_git_hosts():
+        return []
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise ValueError(f"Could not resolve repository host {host}") from e
+    addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
+    for address in addresses:
+        ip = ipaddress.ip_address(address)
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_global or ip.is_multicast:
+            raise ValueError(
+                f"Repository host {host} resolves to a non-public address. If it is a "
+                "trusted Git server, add it to PENTHOUND_GIT_HOSTS."
+            )
+    return [
+        "--config",
+        "http.followRedirects=false",
+        "--config",
+        f"http.curloptResolve={host}:{port}:{','.join(addresses)}",
+    ]
+
+
 def build_authenticated_repo_url(repo_url: str, pat: str | None) -> str:
-    """Return a clone URL with PAT embedded for HTTPS remotes (never log the result)."""
+    """Return a clone URL with the PAT embedded, for trusted HTTPS hosts only.
+
+    Never log the result.
+    """
     url = repo_url.strip()
     if url.startswith("git@"):
         url = _ssh_repo_to_https(url)
@@ -1049,7 +1162,7 @@ def build_authenticated_repo_url(repo_url: str, pat: str | None) -> str:
     if parsed.username or parsed.password:
         return url
 
-    if not pat:
+    if not pat or parsed.scheme != "https" or parsed.hostname not in _trusted_git_hosts():
         return url
 
     username = _git_clone_username(parsed.hostname or "")
@@ -1166,6 +1279,7 @@ def clone_repository(
         pat = Config.get("penthound_git_pat")
 
     clone_url = build_authenticated_repo_url(display_url, pat)
+    network_config = _clone_network_config(clone_url)
 
     git_executable = shutil.which("git")
     if git_executable is None:
@@ -1181,16 +1295,18 @@ def clone_repository(
         repo_name = derive_repo_base_name(display_url)
 
     clone_path = temp_dir / repo_name
+    if clone_path.resolve().parent != temp_dir.resolve():
+        raise ValueError(f"Invalid clone directory name: {repo_name!r}")
 
     if clone_path.exists():
         shutil.rmtree(clone_path)
 
-    clone_cmd = [git_executable, "-c", "credential.helper=", "clone"]
+    clone_cmd = [git_executable, "-c", "credential.helper=", "clone", *network_config]
     if shallow:
         clone_cmd.extend(["--depth", "1"])
     if branch:
         clone_cmd.extend(["--branch", branch])
-    clone_cmd.extend([clone_url, str(clone_path)])
+    clone_cmd.extend(["--", clone_url, str(clone_path)])
 
     try:
         subprocess.run(  # noqa: S603
@@ -1209,6 +1325,17 @@ def clone_repository(
 
 # Docker utilities
 def check_docker_connection() -> Any:
+    try:
+        from penthound.runtime.docker_runtime import create_docker_client
+
+        return create_docker_client()
+    except ImportError:
+        pass
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(
+            "Cannot connect to Docker daemon. "
+            "Ensure Docker Desktop is installed and running, then try again."
+        ) from e
     try:
         return docker.from_env()
     except DockerException as e:

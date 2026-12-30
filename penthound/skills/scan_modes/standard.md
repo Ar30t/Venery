@@ -96,7 +96,7 @@ Prefer complete end-to-end paths (entry point → pivot → privileged action/da
 
 When you discover a useful pivot (info leak, weak boundary, partial access), immediately pursue the next step rather than stopping at the first win.
 
-After reporting the individual findings of a multi-step chain, link them with `report_attack_chain` (their finding ids in execution order) so the chain gets a severity uplift instead of being recorded as isolated bugs.
+After reporting the individual findings of a multi-step chain, link them with `report_attack_chain` (their finding ids in execution order) so the chain gets a severity uplift instead of being recorded as isolated bugs. Every step must pass the judge gate (proof proven for its `success_criterion`); declare `preconditions` / `capabilities_gained` on the reports when a step depends on a prior capability, and use `query_attack_graph` (summary / find_paths) to check what the confirmed findings already unlock.
 
 ## Mindset
 

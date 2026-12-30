@@ -373,10 +373,22 @@ def test_normalize_dedupes_colliding_stable_ids() -> None:
     data = _minimal_data()
     data["components"] = [{"name": "API", "kind": "process", "zone": "App"}]
     data["threats"] = [
-        {"title": "SQL injection!", "component": "API", "stride": "Tampering",
-         "description": "a", "likelihood": "low", "impact": "low"},
-        {"title": "SQL Injection", "component": "API", "stride": "Tampering",
-         "description": "b", "likelihood": "high", "impact": "high"},
+        {
+            "title": "SQL injection!",
+            "component": "API",
+            "stride": "Tampering",
+            "description": "a",
+            "likelihood": "low",
+            "impact": "low",
+        },
+        {
+            "title": "SQL Injection",
+            "component": "API",
+            "stride": "Tampering",
+            "description": "b",
+            "likelihood": "high",
+            "impact": "high",
+        },
     ]
     threats = _normalize(data, None).threats
     assert len(threats) == 1
@@ -414,8 +426,10 @@ def test_normalize_resolves_attack_path_steps_and_drops_dangling() -> None:
     data["threats"] = [
         {"title": "JWT forgery", "component": "API", "stride": "Spoofing", "description": "d"},
         {
-            "title": "IDOR", "component": "API",
-            "stride": "Elevation of Privilege", "description": "d",
+            "title": "IDOR",
+            "component": "API",
+            "stride": "Elevation of Privilege",
+            "description": "d",
         },
     ]
     data["attack_paths"] = [
@@ -591,11 +605,17 @@ def test_validate_evidence_accumulates_across_threats_and_empties(
         components=[Component(name="API")],
         threats=[
             Threat(
-                title="A", component="API", stride="Spoofing", description="d",
+                title="A",
+                component="API",
+                stride="Spoofing",
+                description="d",
                 evidence=[Evidence(locator="grounded snippet"), Evidence(locator="fabricated one")],
             ),
             Threat(
-                title="B", component="API", stride="Tampering", description="d",
+                title="B",
+                component="API",
+                stride="Tampering",
+                description="d",
                 evidence=[Evidence(locator="also fabricated")],
             ),
         ],
@@ -742,9 +762,7 @@ def test_normalize_evidence_verified_coercion() -> None:
 def test_normalize_defaults_evidence_empty_when_absent() -> None:
     data = _minimal_data()
     data["components"] = [{"name": "API", "kind": "process", "zone": "App"}]
-    data["threats"] = [
-        {"title": "T", "component": "API", "stride": "Spoofing", "description": "d"}
-    ]
+    data["threats"] = [{"title": "T", "component": "API", "stride": "Spoofing", "description": "d"}]
     assert _normalize(data, None).threats[0].evidence == []
 
 
@@ -845,8 +863,14 @@ def test_grounded_severity_ceiling_records_audit_without_bump(
         {"name": "Vault", "kind": "data_store", "zone": "Data", "data_classification": "restricted"}
     ]
     data["threats"] = [
-        {"title": "read", "component": "Vault", "stride": "Information Disclosure",
-         "description": "d", "likelihood": "high", "impact": "high"}
+        {
+            "title": "read",
+            "component": "Vault",
+            "stride": "Information Disclosure",
+            "description": "d",
+            "likelihood": "high",
+            "impact": "high",
+        }
     ]
     t = _normalize(data, None).threats[0]
     # Already at the ceiling: no bump, llm_impact stays None, severity unchanged, but the
@@ -872,8 +896,15 @@ def test_grounded_severity_two_reasons_bump_once_and_preserve_model_rationale(
     ]
     data["data_flows"] = [{"source": "Ext", "target": "Store", "label": "x"}]  # crosses
     data["threats"] = [
-        {"title": "tamper", "component": "Store", "stride": "Tampering", "description": "d",
-         "likelihood": "low", "impact": "low", "rationale": "model reason"}
+        {
+            "title": "tamper",
+            "component": "Store",
+            "stride": "Tampering",
+            "description": "d",
+            "likelihood": "low",
+            "impact": "low",
+            "rationale": "model reason",
+        }
     ]
     t = _normalize(data, None).threats[0]
     # restricted (integrity consequence -> sensitive) AND boundary-crossing: both reasons
@@ -895,10 +926,22 @@ def _sensitive_store_data() -> dict:
         }
     ]
     data["threats"] = [
-        {"title": "read secrets", "component": "Vault", "stride": "Information Disclosure",
-         "description": "d", "likelihood": "medium", "impact": "medium"},
-        {"title": "flood", "component": "Vault", "stride": "Denial of Service",
-         "description": "d", "likelihood": "medium", "impact": "medium"},
+        {
+            "title": "read secrets",
+            "component": "Vault",
+            "stride": "Information Disclosure",
+            "description": "d",
+            "likelihood": "medium",
+            "impact": "medium",
+        },
+        {
+            "title": "flood",
+            "component": "Vault",
+            "stride": "Denial of Service",
+            "description": "d",
+            "likelihood": "medium",
+            "impact": "medium",
+        },
     ]
     return data
 
@@ -931,8 +974,14 @@ def test_grounded_severity_boundary_exposure_bumps_any_consequence(
     ]
     data["data_flows"] = [{"source": "Edge", "target": "API", "label": "HTTPS"}]  # crosses
     data["threats"] = [
-        {"title": "flood the api", "component": "API", "stride": "Denial of Service",
-         "description": "d", "likelihood": "low", "impact": "low"}
+        {
+            "title": "flood the api",
+            "component": "API",
+            "stride": "Denial of Service",
+            "description": "d",
+            "likelihood": "low",
+            "impact": "low",
+        }
     ]
     dos = _normalize(data, None).threats[0]
     # API is a boundary-crossing endpoint -> exposure bumps even a DoS (low -> medium).

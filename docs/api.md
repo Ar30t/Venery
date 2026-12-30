@@ -61,11 +61,13 @@ These are inline endpoints on the app (no router prefix).
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/scans` | List all scans (in-memory + on-disk, de-duped). |
-| POST | `/api/scans/preview-diff` | Preview diff-scope for a repo (`repo_url`, `branch?`, `diff_base?`). |
+| POST | `/api/scans/preview-diff` | Preview diff-scope for a repo (`repo_url`, `branch?`, `diff_base?`). Clones the repo, so it needs `penthound:run`. |
 | POST | `/api/scans` | Start a scan (warms the LLM first). Body `ScanCreateRequest`. Returns `{id, run_name, status}`. |
 | GET | `/api/scans/{id}` | Scan detail (`scan_config`, `scan_results`, `stats`, lineage); `404` if missing. |
-| GET | `/api/scans/{id}/findings` | Vulnerability reports for the scan. |
-| POST | `/api/scans/{id}/sync-findings` | Persist findings to the shared store (`source=penthound`, `confirmed`) and confirm matching Lymer predictions. Returns `{asset_id, synced, confirmed_threats}`. |
+| GET | `/api/scans/{id}/findings` | Vulnerability reports for the scan (includes `proof_status`, `judge_verdict`, `proof_certificate_id`, and capability metadata when present). |
+| GET | `/api/scans/{id}/attack-graph` | Proof-backed attack graph: judge-accepted findings as actions with preconditions/effects, capability edges, recorded chains. Empty graph shape for runs without one. |
+| GET | `/api/scans/{id}/proofs/{report_id}` | Proof certificate JSON for a finding (`proofs/<report_id>.json`); `404` if absent. |
+| POST | `/api/scans/{id}/sync-findings` | [Merge findings](shared-store.md#penthound-sync-findings-are-merged-not-replaced) into the shared store and confirm matching Lymer predictions. Returns `{asset_id, synced, confirmed_threats, reopened, fixed, not_seen}`. |
 | GET | `/api/scans/{id}/events` | Persisted events (`{events: [...]}`). |
 | GET | `/api/scans/{id}/prior-validations` | Rerun prior findings + their validations; `404` if scan missing. |
 | POST | `/api/scans/{id}/rerun` | Rerun a completed scan as a validation run (`201`; `409` if not rerunnable). Body `ScanRerunRequest`. |
@@ -124,6 +126,7 @@ see the async-jobs plan in
 | GET | `/api/findings/summary` | Counts by source/status/severity + total. |
 | GET | `/api/posture` | `{score, grade, active_findings, by_severity}`. |
 | GET | `/api/findings/{id}` | Get one finding (`404` if missing). |
+| GET | `/api/findings/{id}/history` | Scan sightings and status changes, oldest first (`404` if missing). |
 | POST | `/api/findings` | Create a finding (`FindingCreate`). |
 | PATCH | `/api/findings/{id}` | Update a finding's status (`StatusUpdate`; `404` if missing). |
 | DELETE | `/api/store` | Wipe all findings + assets (full store reset). Returns `{findings, assets}` counts. |

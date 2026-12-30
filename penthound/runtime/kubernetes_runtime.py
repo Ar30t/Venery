@@ -165,7 +165,9 @@ class KubernetesRuntime(AbstractRuntime):
     def _tool_server_url(self, service_name: str) -> str:
         return f"http://{service_name}.{self._namespace}.svc.cluster.local:{TOOL_SERVER_PORT}"
 
-    def _wait_for_tool_server(self, health_url: str, max_retries: int = 30, timeout: int = 5) -> None:
+    def _wait_for_tool_server(
+        self, health_url: str, max_retries: int = 30, timeout: int = 5
+    ) -> None:
         time.sleep(5)
         for attempt in range(max_retries):
             try:
@@ -237,9 +239,11 @@ class KubernetesRuntime(AbstractRuntime):
                 pods.items[0].metadata.name,
                 self._namespace,
                 container="wireguard",
-                command=["wg", "set", "wg0", "peer", public_key,
-                         "allowed-ips", f"{overlay_ip}/32"],
-                stderr=True, stdin=False, stdout=True, tty=False,
+                command=["wg", "set", "wg0", "peer", public_key, "allowed-ips", f"{overlay_ip}/32"],
+                stderr=True,
+                stdin=False,
+                stdout=True,
+                tty=False,
             )
             logger.info("connector: programmed hub peer %s… (%s/32)", public_key[:12], overlay_ip)
         except Exception:  # noqa: BLE001 — best-effort; a failed peer just means no tunnel
@@ -271,10 +275,7 @@ class KubernetesRuntime(AbstractRuntime):
         # getattr guard: some tests build the spec via object.__new__ (no __init__).
         connector_wg = getattr(self, "_connector_wg", None)
         if connector_wg is not None:
-            env.extend(
-                client.V1EnvVar(name=k, value=v)
-                for k, v in connector_wg.env.items()
-            )
+            env.extend(client.V1EnvVar(name=k, value=v) for k, v in connector_wg.env.items())
 
         host_aliases = None
         if self._host_gateway_ip:
@@ -294,9 +295,7 @@ class KubernetesRuntime(AbstractRuntime):
         # alive) that the web side sees as reachable — producing "sandbox lost but
         # still running". With restart_policy=Never a liveness failure kills the
         # container and flips the pod to Failed: an honest, detectable signal.
-        health_probe_action = client.V1HTTPGetAction(
-            path="/health", port=TOOL_SERVER_PORT
-        )
+        health_probe_action = client.V1HTTPGetAction(path="/health", port=TOOL_SERVER_PORT)
         # startupProbe gives the entrypoint (Caido bring-up + tool server launch)
         # up to ~150s before liveness starts, so slow boots aren't killed.
         startup_probe = client.V1Probe(
@@ -437,7 +436,10 @@ class KubernetesRuntime(AbstractRuntime):
             self._core.create_namespaced_service(
                 namespace=self._namespace,
                 body=self._build_service(
-                    service_name, scan_id, pod_name, created_pod.metadata.uid,
+                    service_name,
+                    scan_id,
+                    pod_name,
+                    created_pod.metadata.uid,
                 ),
             )
         except self._api_exception as e:
@@ -529,9 +531,7 @@ class KubernetesRuntime(AbstractRuntime):
                     tar.add(item, arcname=arcname)
                     file_count += 1
         if file_count == 0:
-            raise RuntimeError(
-                f"Cannot copy sources into sandbox: no files under {local_path}"
-            )
+            raise RuntimeError(f"Cannot copy sources into sandbox: no files under {local_path}")
 
         payload = tar_buffer.getvalue()
         try:
@@ -660,9 +660,7 @@ class KubernetesRuntime(AbstractRuntime):
         if connector_id:
             self._connector_wg = build_connector_wg(connector_id, scan_id)
             if self._connector_wg is not None:
-                self._program_hub_peer(
-                    self._connector_wg.public_key, self._connector_wg.overlay_ip
-                )
+                self._program_hub_peer(self._connector_wg.public_key, self._connector_wg.overlay_ip)
             else:
                 logger.warning(
                     "connector %s: hub not configured "

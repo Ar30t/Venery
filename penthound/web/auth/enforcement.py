@@ -31,10 +31,13 @@ logger = logging.getLogger(__name__)
 ROUTE_CAPS: dict[tuple[str, str], str] = {
     # ── Penthound (/api/scans) — the WebSocket /stream is auth'd via ticket, not here.
     ("GET", "/api/scans"): "penthound:read",
-    ("POST", "/api/scans/preview-diff"): "penthound:read",
+    # Clones a caller-supplied repo on the control plane, so it is not a read.
+    ("POST", "/api/scans/preview-diff"): "penthound:run",
     ("POST", "/api/scans"): "penthound:run",
     ("GET", "/api/scans/{scan_id}"): "penthound:read",
     ("GET", "/api/scans/{scan_id}/findings"): "penthound:read",
+    ("GET", "/api/scans/{scan_id}/attack-graph"): "penthound:read",
+    ("GET", "/api/scans/{scan_id}/proofs/{report_id}"): "penthound:read",
     ("POST", "/api/scans/{scan_id}/sync-findings"): "penthound:sync",
     ("GET", "/api/scans/{scan_id}/events"): "penthound:read",
     ("GET", "/api/scans/{scan_id}/prior-validations"): "penthound:read",
@@ -68,6 +71,7 @@ ROUTE_CAPS: dict[tuple[str, str], str] = {
     ("GET", "/api/findings/summary"): "reports:read",
     ("GET", "/api/posture"): "reports:read",
     ("GET", "/api/findings/{finding_id}"): "reports:read",
+    ("GET", "/api/findings/{finding_id}/history"): "reports:read",
     ("POST", "/api/findings"): "reports:manage",
     ("PATCH", "/api/findings/{finding_id}"): "reports:manage",
     ("DELETE", "/api/store"): "reports:manage",

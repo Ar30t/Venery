@@ -78,12 +78,20 @@ def apply_defectdojo_field_limits(finding: dict[str, Any]) -> dict[str, Any]:
     """Enforce DefectDojo column limits; preserve truncated text in steps_to_reproduce."""
     limited = dict(finding)
 
-    for key in ("unique_id_from_tool", "vuln_id_from_tool", "sast_source_object", "sast_sink_object", "component_name"):
+    for key in (
+        "unique_id_from_tool",
+        "vuln_id_from_tool",
+        "sast_source_object",
+        "sast_sink_object",
+        "component_name",
+    ):
         if key in limited and isinstance(limited[key], str):
             limited[key] = truncate_for_defectdojo(limited[key], _DD_LIMIT_VARCHAR)
 
     if isinstance(limited.get("title"), str):
-        limited["title"] = truncate_for_defectdojo(limited["title"], _DD_LIMIT_TITLE) or "Untitled finding"
+        limited["title"] = (
+            truncate_for_defectdojo(limited["title"], _DD_LIMIT_TITLE) or "Untitled finding"
+        )
 
     if isinstance(limited.get("file_path"), str):
         limited["file_path"] = truncate_for_defectdojo(limited["file_path"], _DD_LIMIT_FILE_PATH)
@@ -316,9 +324,7 @@ def report_to_finding(
     if target_path and "file_path" not in finding:
         finding["file_path"] = target_path
     elif target_path and finding.get("file_path") != target_path:
-        finding["description"] = (
-            f"{finding['description']}\n\n**Target:** {target_path}"
-        ).strip()
+        finding["description"] = (f"{finding['description']}\n\n**Target:** {target_path}").strip()
 
     return apply_defectdojo_field_limits(finding)
 
@@ -344,7 +350,5 @@ def reports_to_batch_json(
     redact_poc: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
     return {
-        "findings": [
-            report_to_generic_finding(r, redact_poc=redact_poc) for r in reports
-        ],
+        "findings": [report_to_generic_finding(r, redact_poc=redact_poc) for r in reports],
     }

@@ -1,4 +1,5 @@
 import contextlib
+import json
 import os
 import secrets
 import socket
@@ -25,10 +26,99 @@ CONTAINER_TOOL_SERVER_PORT = TOOL_SERVER_PORT
 CONTAINER_CAIDO_PORT = CAIDO_PORT
 
 
+def _docker_context_host() -> str | None:
+    """Resolve the active Docker CLI context's unix socket.
+
+    ``docker.from_env()`` ignores ``~/.docker/config.json`` / contexts and always
+    defaults to ``/var/run/docker.sock``. On Docker Desktop for macOS (and Colima)
+    the daemon listens on a user-owned socket (e.g. ``~/.docker/run/docker.sock``)
+    and only the CLI's active context knows the path. Resolve it from the context
+    metadata so the SDK follows the same daemon the CLI uses.
+    """
+    try:
+        config_path = Path.home() / ".docker" / "config.json"
+        if not config_path.is_file():
+            return None
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        context_name = str(config.get("currentContext") or "").strip()
+        if not context_name or context_name == "default":
+            return None
+        meta_dir = Path.home() / ".docker" / "contexts" / "meta"
+        if not meta_dir.is_dir():
+            return None
+        for meta_path in meta_dir.glob("*/meta.json"):
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if meta.get("Name") != context_name:
+                continue
+            endpoint = (meta.get("Endpoints") or {}).get("docker") or {}
+            host = str(endpoint.get("Host") or "").strip()
+            if not host.startswith("unix://"):
+                return None
+            if not Path(host[len("unix://") :]).exists():
+                return None
+            return host
+    except (OSError, ValueError, TypeError):
+        return None
+    return None
+
+
+def _local_docker_sockets() -> list[str]:
+    """Common local unix sockets, in preference order (Docker Desktop, OrbStack,
+    Colima, classic /var/run)."""
+    candidates = [
+        Path.home() / ".docker" / "run" / "docker.sock",
+        Path.home() / ".orbstack" / "run" / "docker.sock",
+        Path.home() / ".colima" / "default" / "docker.sock",
+        Path("/var/run/docker.sock"),
+    ]
+    return [f"unix://{path}" for path in candidates if path.exists()]
+
+
+def create_docker_client(timeout: int = DOCKER_TIMEOUT) -> docker.DockerClient:
+    """Create a Docker SDK client, honoring ``DOCKER_HOST`` and CLI contexts.
+
+    If ``DOCKER_HOST`` is unset and the SDK default socket is unreachable, fall back
+    to the active Docker CLI context socket (Docker Desktop / Colima) and then to
+    well-known local sockets. This keeps the runtime aligned with the daemon the
+    user's ``docker`` command already works against.
+    """
+    if os.getenv("DOCKER_HOST"):
+        return docker.from_env(timeout=timeout)
+    try:
+        return docker.from_env(timeout=timeout)
+    except (DockerException, RequestsConnectionError, RequestsTimeout) as first_error:
+        candidates: list[str] = []
+        context_host = _docker_context_host()
+        if context_host:
+            candidates.append(context_host)
+        for host in _local_docker_sockets():
+            if host not in candidates:
+                candidates.append(host)
+        last_error: Exception = first_error
+        for host in candidates:
+            client: docker.DockerClient | None = None
+            try:
+                client = docker.DockerClient(base_url=host, timeout=timeout)
+                client.ping()
+            except (DockerException, RequestsConnectionError, RequestsTimeout, OSError) as e:
+                last_error = e
+                if client is not None:
+                    with contextlib.suppress(Exception):
+                        client.close()
+            else:
+                return client
+        if isinstance(last_error, (DockerException, RequestsConnectionError, RequestsTimeout)):
+            raise last_error
+        raise DockerException(str(last_error)) from last_error
+
+
 class DockerRuntime(AbstractRuntime):
     def __init__(self) -> None:
         try:
-            self.client = docker.from_env(timeout=DOCKER_TIMEOUT)
+            self.client = create_docker_client(timeout=DOCKER_TIMEOUT)
         except (DockerException, RequestsConnectionError, RequestsTimeout) as e:
             raise SandboxInitializationError(
                 "Docker is not available",
@@ -49,7 +139,7 @@ class DockerRuntime(AbstractRuntime):
         """
         client = None
         try:
-            client = docker.from_env(timeout=5)
+            client = create_docker_client(timeout=5)
             client.ping()
         except (DockerException, RequestsConnectionError, RequestsTimeout) as e:
             raise RuntimeError(f"Docker daemon unavailable: {e}") from e
@@ -69,13 +159,11 @@ class DockerRuntime(AbstractRuntime):
         """
         client = None
         try:
-            client = docker.from_env(timeout=DOCKER_TIMEOUT)
+            client = create_docker_client(timeout=DOCKER_TIMEOUT)
             containers = client.containers.list(
                 all=True, filters={"label": f"penthound-scan-id={scan_id}"}
             )
-            return any(
-                c.status in ("running", "created", "restarting") for c in containers
-            )
+            return any(c.status in ("running", "created", "restarting") for c in containers)
         except (DockerException, RequestsConnectionError, RequestsTimeout):
             return False
         finally:

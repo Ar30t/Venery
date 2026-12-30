@@ -101,8 +101,11 @@ async def critique_gaps(
     if not isinstance(threats, list):
         return []
     added = [t for t in threats if isinstance(t, dict)]
-    logger.info("Lymer critique pass added %d candidate threat(s) over %d gap cell(s)",
-                len(added), len(gaps))
+    logger.info(
+        "Lymer critique pass added %d candidate threat(s) over %d gap cell(s)",
+        len(added),
+        len(gaps),
+    )
     return added
 
 
@@ -150,9 +153,7 @@ async def enumerate_boundary(boundary: dict[str, Any], cfg: LLMConfig) -> dict[s
     }
 
 
-async def chain_attack_paths(
-    threats: list[dict[str, Any]], cfg: LLMConfig
-) -> list[dict[str, Any]]:
+async def chain_attack_paths(threats: list[dict[str, Any]], cfg: LLMConfig) -> list[dict[str, Any]]:
     """Stage 4 (P3): chain end-to-end attack paths over the MERGED register (per-boundary
     enumerate can't see the whole set). Returns raw attack_path dicts with title-based steps;
     engine._resolve_attack_paths maps titles -> stable_ids at _normalize time. No LLM call

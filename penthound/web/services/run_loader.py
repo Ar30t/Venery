@@ -19,6 +19,9 @@ _SCAN_EVENTS_FILE = "scan_events.jsonl"
 _TELEMETRY_EVENTS_FILE = "events.jsonl"
 _FINAL_REPORT = "penetration_test_report.md"
 _VULN_CSV = "vulnerabilities.csv"
+_ATTACK_GRAPH_FILE = "attack_graph.json"
+_PROOFS_DIR = "proofs"
+_SAFE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
 _SECTION_HEADERS = {
     "description": "## Description",
@@ -136,6 +139,12 @@ def parse_vuln_markdown(path: Path) -> dict[str, Any]:
                 report["cvss"] = value
         elif label == "verified":
             report["verified"] = value.strip().lower() in ("true", "yes", "1")
+        elif label == "proof status":
+            report["proof_status"] = value.strip().lower()
+        elif label == "judge verdict":
+            report["judge_verdict"] = value.strip().lower()
+        elif label == "proof certificate":
+            report["proof_certificate_id"] = value.strip()
 
     body = "\n".join(lines[metadata_end:]) if metadata_end else text
 
@@ -199,7 +208,11 @@ def load_findings(run_dir: Path) -> list[dict[str, Any]]:
                 if md_path.exists():
                     parsed = parse_vuln_markdown(md_path)
                     for key, value in parsed.items():
-                        if key not in report or not report.get(key) or key in ("description", "impact", "technical_analysis"):
+                        if (
+                            key not in report
+                            or not report.get(key)
+                            or key in ("description", "impact", "technical_analysis")
+                        ):
                             report[key] = value
                 else:
                     report["file"] = str(md_path)
@@ -257,7 +270,9 @@ def _load_prior_validation_counts(run_dir: Path) -> tuple[int, int]:
     return prior_count, validated_count
 
 
-def _apply_lineage_fields(summary: dict[str, Any], metadata: dict[str, Any] | None, run_dir: Path) -> None:
+def _apply_lineage_fields(
+    summary: dict[str, Any], metadata: dict[str, Any] | None, run_dir: Path
+) -> None:
     if not metadata:
         return
 
@@ -321,6 +336,32 @@ def load_run_summary(run_dir: Path, *, detailed: bool = False) -> dict[str, Any]
             summary["report_preview"] = report_path.read_text(encoding="utf-8")[:2000]
 
     return summary
+
+
+def load_attack_graph(run_dir: Path) -> dict[str, Any]:
+    """Load the proof-backed attack graph artifact, returning an empty graph shape."""
+    empty: dict[str, Any] = {
+        "graph_version": 1,
+        "initial_facts": ["external_access"],
+        "actions": {},
+        "chains": [],
+        "edges": [],
+    }
+    path = run_dir / _ATTACK_GRAPH_FILE
+    if not path.exists():
+        return empty
+    data = _read_json(path)
+    return data if data else empty
+
+
+def load_proof_certificate(run_dir: Path, report_id: str) -> dict[str, Any] | None:
+    """Load ``proofs/<report_id>.json`` safely (report id must be a simple filename)."""
+    if not report_id or not _SAFE_ID.match(report_id):
+        return None
+    path = run_dir / _PROOFS_DIR / f"{report_id}.json"
+    if not path.exists():
+        return None
+    return _read_json(path)
 
 
 def load_agents_snapshot(run_dir: Path) -> dict[str, Any]:

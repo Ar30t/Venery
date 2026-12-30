@@ -50,7 +50,9 @@ def copy_parent_run_memory(
             encoding="utf-8",
         )
     except OSError:
-        logger.warning("Failed to write run_memory.json for rerun of %s", parent_run_id, exc_info=True)
+        logger.warning(
+            "Failed to write run_memory.json for rerun of %s", parent_run_id, exc_info=True
+        )
 
     return stats
 

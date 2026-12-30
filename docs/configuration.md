@@ -61,7 +61,9 @@ name uppercased.
 | `PENTHOUND_RESUME_SCANS` | Resume interrupted scans from their checkpoint after a restart, if the sandbox is still running. `0`/`false`/`no` disables it. (not a tracked key) | `true` |
 | `PENTHOUND_POC_VERIFY_TIMEOUT` | PoC re-execution timeout (s). | `120` |
 | `PERPLEXITY_API_KEY` | Enables the `web_search` tool. | — |
-| `PENTHOUND_GIT_PAT` | Git PAT for private repo clone (also Lymer GitHub). | — |
+| `PENTHOUND_GIT_PAT` | Git PAT for private repo clone (also Lymer GitHub). Sent only over HTTPS to `PENTHOUND_GIT_HOSTS`. | — |
+| `PENTHOUND_GIT_HOSTS` | Trusted Git hosts, comma-separated exact names. Only these receive the PAT, and only these may resolve to a private address. Add your self-hosted GitLab / GitHub Enterprise host; setting it replaces the default. | `github.com,gitlab.com` |
+| `PENTHOUND_LOCAL_CODE_ROOT` | Allows local directories as scan targets, but only under this path. Unset disables them. | — |
 | `PENTHOUND_SANDBOX_MODE` | Set **inside** the sandbox; flips the process to tool-server mode. (not a tracked key) | — |
 
 ## Kubernetes runtime (when `PENTHOUND_RUNTIME_BACKEND=kubernetes`)

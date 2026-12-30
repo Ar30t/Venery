@@ -63,8 +63,10 @@ def create_connector(
 ) -> dict[str, object]:
     try:
         rec = connector_registry.create(
-            body.name, body.label,
-            scope_cidrs=body.scope_cidrs, scope_hosts=body.scope_hosts,
+            body.name,
+            body.label,
+            scope_cidrs=body.scope_cidrs,
+            scope_hosts=body.scope_hosts,
             created_by=principal.subject,
         )
     except ConnectorError as e:

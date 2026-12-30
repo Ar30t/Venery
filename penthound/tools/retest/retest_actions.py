@@ -20,8 +20,7 @@ def validate_prior_finding(
         return {
             "success": False,
             "message": (
-                f"Invalid status '{status}'. "
-                f"Use one of: {', '.join(sorted(_VALID_STATUSES))}"
+                f"Invalid status '{status}'. Use one of: {', '.join(sorted(_VALID_STATUSES))}"
             ),
         }
 

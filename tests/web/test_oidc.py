@@ -37,8 +37,12 @@ def _oidc_env(rsa_key, tmp_path, monkeypatch):
     monkeypatch.setenv("PENTHOUND_OIDC_ISSUER", ISSUER)
     monkeypatch.setenv("PENTHOUND_OIDC_CLIENT_ID", "web")
     monkeypatch.setenv("PENTHOUND_OIDC_AUDIENCE", "web")
-    for v in ("PENTHOUND_OIDC_GROUP_ROLES", "PENTHOUND_OIDC_DEFAULT_ROLE",
-              "PENTHOUND_OIDC_JWKS_URL", "PENTHOUND_OIDC_ALGORITHMS"):
+    for v in (
+        "PENTHOUND_OIDC_GROUP_ROLES",
+        "PENTHOUND_OIDC_DEFAULT_ROLE",
+        "PENTHOUND_OIDC_JWKS_URL",
+        "PENTHOUND_OIDC_ALGORITHMS",
+    ):
         monkeypatch.delenv(v, raising=False)
     # Short-circuit JWKS resolution to our fixture's public key (no network).
     pub = rsa_key.public_key()
@@ -100,7 +104,8 @@ def test_expired_token_rejected(rsa_key):
     now = int(time.time())
     tok = jwt.encode(
         {"iss": ISSUER, "aud": "web", "sub": "u", "iat": now - 600, "exp": now - 300},
-        rsa_key, algorithm="RS256",
+        rsa_key,
+        algorithm="RS256",
     )
     assert oidc.principal_from_token(tok) is None
 
@@ -118,7 +123,8 @@ def test_bad_signature_rejected():
     now = int(time.time())
     tok = jwt.encode(
         {"iss": ISSUER, "aud": "web", "sub": "u", "iat": now, "exp": now + 300},
-        other, algorithm="RS256",  # signed by a key the JWKS doesn't know
+        other,
+        algorithm="RS256",  # signed by a key the JWKS doesn't know
     )
     assert oidc.principal_from_token(tok) is None
 
@@ -150,8 +156,14 @@ def test_spa_metadata_disabled_when_no_issuer(monkeypatch):
 
 
 def _viewer():
-    return build_principal(subject="u", display_name="u", email=None,
-                           role_names=["viewer"], source="oidc", store=role_store)
+    return build_principal(
+        subject="u",
+        display_name="u",
+        email=None,
+        role_names=["viewer"],
+        source="oidc",
+        store=role_store,
+    )
 
 
 def test_ticket_is_single_use():

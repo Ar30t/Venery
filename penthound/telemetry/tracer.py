@@ -130,6 +130,11 @@ class Tracer:
         self._stream_emit_last_len: dict[str, int] = {}
 
         self.vulnerability_reports: list[dict[str, Any]] = []
+        # Proof-backed attack graph: judge-accepted findings as actions + recorded chains.
+        from penthound.tools.reporting.attack_graph import AttackGraph
+
+        self.attack_graph = AttackGraph()
+        self._report_lock = threading.RLock()
         # Exploit-chaining (Tier 3): per-finding chaining metadata + confirmed kill-chains.
         self.exploit_nodes: dict[str, dict[str, Any]] = {}
         self.exploit_chains: list[dict[str, Any]] = []
@@ -381,9 +386,7 @@ class Tracer:
         self._emit_run_started_event()
 
     def _emit_run_started_event(self) -> None:
-        local_jsonl_path = (
-            str(self.events_file_path) if self._telemetry_enabled else None
-        )
+        local_jsonl_path = str(self.events_file_path) if self._telemetry_enabled else None
         self._emit_event(
             "run.started",
             payload={
@@ -427,52 +430,82 @@ class Tracer:
         code_locations: list[dict[str, Any]] | None = None,
         verified: bool = False,
         verification_evidence: dict[str, Any] | None = None,
+        proof_status: str | None = None,
+        judge_verdict: str | None = None,
+        judge_reasons: list[str] | None = None,
+        judge_checks: list[dict[str, Any]] | None = None,
+        proof_certificate: dict[str, Any] | None = None,
+        proof_certificate_id: str | None = None,
+        preconditions: list[str] | None = None,
+        capabilities_gained: list[str] | None = None,
     ) -> str:
-        report_id = f"vuln-{len(self.vulnerability_reports) + 1:04d}"
+        with self._report_lock:
+            report_id = f"vuln-{len(self.vulnerability_reports) + 1:04d}"
 
-        report: dict[str, Any] = {
-            "id": report_id,
-            # Deterministic identity for dedup/threading + the Lymer correlation loop.
-            "stable_id": compute_finding_stable_id(title, endpoint, cwe),
-            "title": title.strip(),
-            "severity": severity.lower().strip(),
-            "timestamp": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
-            "verified": bool(verified),
-        }
+            report: dict[str, Any] = {
+                "id": report_id,
+                # Deterministic identity for dedup/threading + the Lymer correlation loop.
+                "stable_id": compute_finding_stable_id(title, endpoint, cwe),
+                "title": title.strip(),
+                "severity": severity.lower().strip(),
+                "timestamp": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
+                "verified": bool(verified),
+            }
 
-        if description:
-            report["description"] = description.strip()
-        if impact:
-            report["impact"] = impact.strip()
-        if target:
-            report["target"] = target.strip()
-        if technical_analysis:
-            report["technical_analysis"] = technical_analysis.strip()
-        if poc_description:
-            report["poc_description"] = poc_description.strip()
-        if poc_script_code:
-            report["poc_script_code"] = poc_script_code.strip()
-        if remediation_steps:
-            report["remediation_steps"] = remediation_steps.strip()
-        if cvss is not None:
-            report["cvss"] = cvss
-        if cvss_breakdown:
-            report["cvss_breakdown"] = cvss_breakdown
-        if endpoint:
-            report["endpoint"] = endpoint.strip()
-        if method:
-            report["method"] = method.strip()
-        if cve:
-            report["cve"] = cve.strip()
-        if cwe:
-            report["cwe"] = cwe.strip()
-        if code_locations:
-            report["code_locations"] = code_locations
-        if verification_evidence:
-            report["verification_evidence"] = verification_evidence
+            if description:
+                report["description"] = description.strip()
+            if impact:
+                report["impact"] = impact.strip()
+            if target:
+                report["target"] = target.strip()
+            if technical_analysis:
+                report["technical_analysis"] = technical_analysis.strip()
+            if poc_description:
+                report["poc_description"] = poc_description.strip()
+            if poc_script_code:
+                report["poc_script_code"] = poc_script_code.strip()
+            if remediation_steps:
+                report["remediation_steps"] = remediation_steps.strip()
+            if cvss is not None:
+                report["cvss"] = cvss
+            if cvss_breakdown:
+                report["cvss_breakdown"] = cvss_breakdown
+            if endpoint:
+                report["endpoint"] = endpoint.strip()
+            if method:
+                report["method"] = method.strip()
+            if cve:
+                report["cve"] = cve.strip()
+            if cwe:
+                report["cwe"] = cwe.strip()
+            if code_locations:
+                report["code_locations"] = code_locations
+            if verification_evidence:
+                report["verification_evidence"] = verification_evidence
+            if proof_status:
+                report["proof_status"] = proof_status
+            if judge_verdict:
+                report["judge_verdict"] = judge_verdict
+            if judge_reasons is not None:
+                report["judge_reasons"] = list(judge_reasons)
+            if judge_checks is not None:
+                report["judge_checks"] = list(judge_checks)
+            if proof_certificate_id:
+                report["proof_certificate_id"] = proof_certificate_id
+            if preconditions:
+                report["preconditions"] = list(preconditions)
+            if capabilities_gained:
+                report["capabilities_gained"] = list(capabilities_gained)
 
-        self.vulnerability_reports.append(report)
+            self.vulnerability_reports.append(report)
         logger.info(f"Added vulnerability report: {report_id} - {title}")
+
+        if proof_certificate:
+            self._persist_proof_certificate(report_id, proof_certificate)
+        if report.get("judge_verdict") == "accepted" or (
+            judge_verdict is None and report.get("verified") is True
+        ):
+            self._record_action_in_graph(report)
         posthog.finding(severity)
         self._emit_event(
             "finding.created",
@@ -498,6 +531,52 @@ class Tracer:
     def get_existing_vulnerabilities(self) -> list[dict[str, Any]]:
         return list(self.vulnerability_reports)
 
+    def _persist_proof_certificate(self, report_id: str, certificate: dict[str, Any]) -> None:
+        """Write proof certificate JSON to ``run_dir/proofs/<report_id>.json``."""
+        try:
+            payload = dict(certificate)
+            payload["report_id"] = report_id
+            proofs_dir = self.get_run_dir() / "proofs"
+            proofs_dir.mkdir(exist_ok=True)
+            (proofs_dir / f"{report_id}.json").write_text(
+                json.dumps(payload, indent=2, default=str) + "\n", encoding="utf-8"
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to persist proof certificate for %s", report_id, exc_info=True)
+
+    def _record_action_in_graph(self, report: dict[str, Any]) -> None:
+        try:
+            from penthound.tools.reporting.attack_graph import action_from_report
+
+            action = action_from_report(report)
+            with self._report_lock:
+                self.attack_graph.add_action(action)
+            self._persist_attack_graph()
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to record finding in attack graph", exc_info=True)
+
+    def _persist_attack_graph(self) -> None:
+        try:
+            with self._report_lock:
+                if not self.attack_graph.actions and not self.attack_graph.chains:
+                    return
+                payload = self.attack_graph.to_dict()
+            run_dir = self.get_run_dir()
+            (run_dir / "attack_graph.json").write_text(
+                json.dumps(payload, indent=2, default=str) + "\n", encoding="utf-8"
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to persist attack_graph.json", exc_info=True)
+
+    def get_attack_graph_model(self) -> Any:
+        """Return a deep copy of the proof-backed attack graph for safe querying."""
+        with self._report_lock:
+            return self.attack_graph.model_copy(deep=True)
+
+    def get_attack_graph_dict(self) -> dict[str, Any]:
+        with self._report_lock:
+            return self.attack_graph.to_dict()
+
     def add_exploit_node_metadata(
         self,
         report_id: str,
@@ -521,7 +600,13 @@ class Tracer:
         Emits a ``chain.created`` event and persists ``run_dir/exploit_chains.json``.
         Best-effort: a persistence error never drops the recorded chain.
         """
-        self.exploit_chains.append(chain)
+        with self._report_lock:
+            self.exploit_chains.append(chain)
+            if chain.get("judge_verdict") not in ("rejected", "needs_evidence"):
+                try:
+                    self.attack_graph.add_chain(chain)
+                except Exception:  # noqa: BLE001
+                    logger.warning("Failed to add chain to attack graph", exc_info=True)
         logger.info(
             "Recorded attack chain %s (%s steps, %s)",
             chain.get("chain_id"),
@@ -541,6 +626,7 @@ class Tracer:
             )
         except Exception:  # noqa: BLE001
             logger.warning("Failed to persist exploit_chains.json", exc_info=True)
+        self._persist_attack_graph()
         return str(chain.get("chain_id") or "")
 
     def record_race_triage(self, triage: dict[str, Any]) -> str:
@@ -592,9 +678,7 @@ class Tracer:
         if prior_id in self.prior_validations:
             raise ValueError(f"Prior finding '{prior_id}' was already validated")
 
-        snapshot_ids = {
-            str(f.get("id")) for f in self.prior_findings_snapshot if f.get("id")
-        }
+        snapshot_ids = {str(f.get("id")) for f in self.prior_findings_snapshot if f.get("id")}
         if prior_id not in snapshot_ids:
             raise ValueError(f"Unknown prior finding id: {prior_id}")
 
@@ -985,9 +1069,7 @@ class Tracer:
                         f.write(f"**ID:** {report.get('id', 'unknown')}\n")
                         f.write(f"**Severity:** {report.get('severity', 'unknown').upper()}\n")
                         f.write(f"**Found:** {report.get('timestamp', 'unknown')}\n")
-                        f.write(
-                            f"**Verified:** {'true' if report.get('verified') else 'false'}\n"
-                        )
+                        f.write(f"**Verified:** {'true' if report.get('verified') else 'false'}\n")
 
                         metadata_fields: list[tuple[str, Any]] = [
                             ("Target", report.get("target")),
@@ -999,6 +1081,14 @@ class Tracer:
                         cvss_score = report.get("cvss")
                         if cvss_score is not None:
                             metadata_fields.append(("CVSS", cvss_score))
+                        if report.get("proof_status"):
+                            metadata_fields.append(("Proof status", report.get("proof_status")))
+                        if report.get("judge_verdict"):
+                            metadata_fields.append(("Judge verdict", report.get("judge_verdict")))
+                        if report.get("proof_certificate_id"):
+                            metadata_fields.append(
+                                ("Proof certificate", report.get("proof_certificate_id"))
+                            )
 
                         for label, value in metadata_fields:
                             if value:
@@ -1112,6 +1202,7 @@ class Tracer:
                     )
                 logger.info("Updated vulnerability index: %s", vuln_csv_file)
 
+            self._persist_attack_graph()
             logger.info("📊 Essential scan data saved to: %s", run_dir)
             if mark_complete and not self._run_completed_emitted:
                 self._emit_event(

@@ -25,6 +25,8 @@ def test_whitebox_prompt_loads_source_aware_coordination_skill(monkeypatch) -> N
         whitebox_llm.system_prompt
     )
 
-    non_whitebox_llm = LLM(LLMConfig(scan_mode="quick", is_whitebox=False), agent_name="PenthoundAgent")
+    non_whitebox_llm = LLM(
+        LLMConfig(scan_mode="quick", is_whitebox=False), agent_name="PenthoundAgent"
+    )
     assert "<source_aware_whitebox>" not in non_whitebox_llm.system_prompt
     assert "<source_aware_sast>" not in non_whitebox_llm.system_prompt

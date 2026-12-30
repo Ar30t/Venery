@@ -66,9 +66,7 @@ def test_function_and_parameter_unquoted_attribute_form_parses():
 
 def test_function_name_attribute_single_quote_and_attr_params():
     content = (
-        "<function name='terminal_execute'>"
-        '<parameter name="command">id</parameter>'
-        "</function>"
+        "<function name='terminal_execute'><parameter name=\"command\">id</parameter></function>"
     )
     calls = parse_tool_invocations(content)
     assert calls is not None
@@ -252,11 +250,7 @@ def test_unclosed_first_parameter_still_splits_on_next_parameter():
 
 
 def test_glm_tool_call_closed_with_tool_call_tag():
-    content = (
-        "<tool_call>function=finish_scan "
-        "<parameter=summary>done</parameter>"
-        "</tool_call>"
-    )
+    content = "<tool_call>function=finish_scan <parameter=summary>done</parameter></tool_call>"
     calls = parse_tool_invocations(content)
     assert calls is not None
     assert calls[0]["toolName"] == "finish_scan"

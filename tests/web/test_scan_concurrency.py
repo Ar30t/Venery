@@ -30,9 +30,7 @@ def test_event_bus_publish_from_thread_delivers_to_loop() -> None:
         bus.set_loop(asyncio.get_running_loop())
         queue = await bus.subscribe("scan-x")
         # Publish from a *different* thread, exactly like the scan worker does.
-        worker = threading.Thread(
-            target=bus.publish, args=("scan-x", {"type": "run.started"})
-        )
+        worker = threading.Thread(target=bus.publish, args=("scan-x", {"type": "run.started"}))
         worker.start()
         worker.join()
         # If publish failed to marshal onto this loop (the original bug), the
@@ -130,9 +128,7 @@ def test_stop_scan_defers_run_data_save(monkeypatch) -> None:
 
     tracer = FakeTracer()
     mgr = ScanManager()
-    mgr._scans["s"] = ScanRecord(
-        scan_id="s", run_name="s", status="running", tracer=tracer
-    )
+    mgr._scans["s"] = ScanRecord(scan_id="s", run_name="s", status="running", tracer=tracer)
     monkeypatch.setattr(mgr, "_cleanup_sandbox", lambda sid: None)
     monkeypatch.setattr(mgr, "_request_stop_all_agents", lambda sid: None)
 

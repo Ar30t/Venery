@@ -186,8 +186,12 @@ class ConnectorRegistry:
         if not cidrs and not hosts:
             raise ConnectorError("A connector needs at least one scope CIDR or host.")
         rec = ConnectorRecord(
-            name=name, label=label, scope_cidrs=cidrs, scope_hosts=hosts,
-            created_by=created_by, created_at=_now(),
+            name=name,
+            label=label,
+            scope_cidrs=cidrs,
+            scope_hosts=hosts,
+            created_by=created_by,
+            created_at=_now(),
         )
         with self._lock:
             records = self._load()

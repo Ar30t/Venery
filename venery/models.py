@@ -52,6 +52,18 @@ Status = Literal[
 ]
 
 
+FindingEventKind = Literal["seen", "not_seen", "status"]
+
+
+class FindingEvent(BaseModel):
+    """One entry in a finding's history. ``at`` is the scan's start for scan events."""
+
+    at: str
+    event: FindingEventKind
+    scan_id: str | None = None  # None when a person made the change
+    detail: str = ""  # "old → new" for status events
+
+
 class Asset(BaseModel):
     id: str
     kind: AssetKind = "system"

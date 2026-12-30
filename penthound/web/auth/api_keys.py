@@ -104,7 +104,9 @@ class ApiKeyStore:
                 raise ApiKeyError(f"Key {name!r} already exists.")
             secret = KEY_PREFIX + secrets.token_urlsafe(32)
             record = ApiKeyRecord(
-                name=name, role=role, hash=_hash(secret),
+                name=name,
+                role=role,
+                hash=_hash(secret),
                 created_at=datetime.now(UTC).isoformat(),
             )
             records.append(record)
@@ -155,8 +157,9 @@ def _bootstrap_admin_principal(secret: str, *, roles: RoleStore) -> Principal | 
     return None
 
 
-def principal_from_api_key(secret: str, *, roles: RoleStore | None = None,
-                           store: ApiKeyStore | None = None) -> Principal | None:
+def principal_from_api_key(
+    secret: str, *, roles: RoleStore | None = None, store: ApiKeyStore | None = None
+) -> Principal | None:
     """Resolve a presented secret against the bootstrap env key, then the store."""
     roles = roles or role_store
     store = store or api_key_store

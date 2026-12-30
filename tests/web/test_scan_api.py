@@ -153,6 +153,41 @@ def test_preview_diff_endpoint() -> None:
     assert response.json()["scope"]["analyzable_files_count"] == 2
 
 
+def test_diff_base_option_injection_is_rejected() -> None:
+    client = TestClient(create_app())
+    bad = "origin/--upload-pack=touch /tmp/x"
+    for path, body in (
+        ("/api/scans/preview-diff", {"repo_url": "https://github.com/org/repo"}),
+        ("/api/scans", {"targets": ["https://github.com/org/repo"], "scope_mode": "diff"}),
+    ):
+        assert client.post(path, json={**body, "diff_base": bad}).status_code == 422
+
+
+@pytest.mark.parametrize("rerun", [False, True])
+def test_local_code_target_is_refused_by_default(monkeypatch, tmp_path: Path, rerun: bool) -> None:
+    from penthound.web.schemas import ScanCreateRequest, ScanRerunRequest
+    from penthound.web.services import scan_manager as sm
+
+    monkeypatch.delenv("PENTHOUND_LOCAL_CODE_ROOT", raising=False)
+    monkeypatch.setattr(sm.ScanManager, "_validate_prerequisites", lambda _self: None)
+    monkeypatch.setattr(sm.ScanManager, "_ensure_runtime_ready", lambda _self: None)
+    manager = sm.ScanManager()
+    if not rerun:
+        with pytest.raises(ValueError, match="disabled"):
+            manager.start_scan(ScanCreateRequest(targets=[str(tmp_path)]))
+        return
+
+    # A parent recorded before the restriction must not carry its path through.
+    target = {"type": "local_code", "details": {"target_path": str(tmp_path)}}
+    monkeypatch.setattr(sm, "get_run_dir", lambda _id: tmp_path)
+    monkeypatch.setattr(sm, "load_run_summary", lambda _dir: {"status": "completed"})
+    monkeypatch.setattr(
+        sm, "load_run_metadata", lambda _dir: {"scan_config": {"targets": [target]}}
+    )
+    with pytest.raises(ValueError, match="disabled"):
+        manager.start_rerun("parent", ScanRerunRequest())
+
+
 def test_stop_agent_rejects_root() -> None:
     from penthound.tools.agents_graph import agents_graph_actions as graph
     from penthound.web.services.scan_manager import ScanManager, ScanRecord

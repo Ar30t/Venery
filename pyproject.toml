@@ -33,7 +33,7 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-  "litellm[proxy]>=1.90.2",
+  "litellm[proxy]>=1.101.0",
   "tenacity>=9.0.0",
   "pydantic[email]>=2.11.3",
   "docker>=7.1.0",
@@ -42,7 +42,7 @@ dependencies = [
   "websockets>=13.0",
   "xmltodict>=0.13.0",
   "requests>=2.33.0",
-  "pypdf>=6.14.2",
+  "pypdf>=7.2.0",
   "cvss>=3.2",
   "traceloop-sdk>=0.53.0",
   "opentelemetry-exporter-otlp-proto-http>=1.40.0",
@@ -386,24 +386,38 @@ severity = "medium"
 
 [tool.uv]
 override-dependencies = [
-  "urllib3>=2.7.0",
-  "gitpython>=3.1.58",
-  "pillow>=12.3.0",
+  "urllib3>=2.8.0",
+  "gitpython>=3.2.1",
+  "pillow>=13.0.0",
   "granian>=2.7.4",
   "lxml>=6.1.0",
-  "nltk>=3.10.0",
+  "nltk>=3.10.4",
   # Transitive-dependency CVE remediation (Dependabot high advisories).
-  "aiohttp>=3.14.3",
+  "aiohttp>=3.14.4",
   "cryptography>=50.0.0",
-  "mcp>=1.28.1,<2",
-  "pyasn1>=0.6.4",
+  "mcp>=1.30.0,<2",
+  "pyasn1>=0.6.5",
   "python-multipart>=0.0.30",
-  "soupsieve>=2.8.4",
+  "soupsieve>=4.0.0",
   # Dependabot remediation (2026-09): transitive CVE bumps.
   "anyio>=4.14.2",
   "restrictedpython>=8.4",
-  "setuptools>=83.0.0",
+  "setuptools>=84.1.0",
   "pydantic-settings>=2.14.2",
   "anthropic>=0.87.0,<1",  # clear the 0.86.0 CVE without the 1.x major SDK jump (litellm compat)
   "pygments>=2.20.0",
+  # Dependabot remediation (2026-12): transitive CVE bumps.
+  "black>=26.10.1",
+  "certifi>=2026.10.18",
+  "dnspython>=2.9.2",
+  "docutils>=0.23.1",
+  "filelock>=4.3.0",
+  "fsspec>=2026.6.0",
+  "graphql-core>=3.2.12",
+  "multidict>=6.9.1",
+  "oauthlib>=4.0.1",
+  "opentelemetry-api>=1.45.2",
+  "pyjwt>=2.15.0",
+  "pylint>=4.0.9",
+  "virtualenv>=21.14.9",
 ]

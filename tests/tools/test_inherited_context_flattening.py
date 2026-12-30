@@ -69,9 +69,17 @@ def test_run_agent_in_thread_emits_no_orphaned_tool_role(monkeypatch):
     graph.instances[child_id] = agent
 
     inherited = [
-        {"role": "assistant", "content": "parent probing",
-         "tool_calls": [{"id": "call_1", "type": "function",
-                         "function": {"name": "send_request", "arguments": "{}"}}]},
+        {
+            "role": "assistant",
+            "content": "parent probing",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "send_request", "arguments": "{}"},
+                }
+            ],
+        },
         {"role": "tool", "tool_call_id": "call_1", "content": "<tool_result>recon</tool_result>"},
     ]
 

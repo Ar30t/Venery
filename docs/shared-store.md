@@ -87,13 +87,36 @@ from FastAPI's threadpool. The schema is created on first use.
 | `add_finding(title, *, source, asset_id, category, severity, status, description, metadata)` | Create a single finding (`title` positional, rest keyword-only). |
 | `add_findings(findings: list[dict])` | Bulk insert in **one transaction** (`executemany`); returns the count. Backs snapshot-replace re-syncs. |
 | `list_findings(*, asset_id, source, status, severity)` | Filtered list (fixed column allow-list, bound params), `created_at DESC`. |
-| `get_finding(id)` / `set_finding_status(id, status)` | Read / status update. Setting status on a missing id is a no-op and returns `None`. |
+| `get_finding(id)` / `set_finding_status(id, status)` | Read / status update (recorded in the history). Setting status on a missing id is a no-op and returns `None`. |
+| `record_scan(...)` | Merge a Penthound scan into an asset's findings; see below. |
+| `list_finding_events(id)` | A finding's history, oldest first. |
 | `delete_findings(*, asset_id, source)` | **Snapshot-replace primitive** — clear one module's findings for one asset; returns rowcount. |
 | `clear_all()` | Wipe all findings, threat models, then all assets in one commit; returns `{"findings": n, "threat_models": n, "assets": n}`. Backs the UI "Clear reports". |
 
+### Penthound sync: findings are merged, not replaced
+
+`POST /api/scans/{id}/sync-findings` calls `store.record_scan(...)`, which merges one
+scan into the asset's findings in a single transaction. It never deletes a finding.
+
+| The scan… | Result |
+|-----------|--------|
+| reports a new finding | Added as `confirmed`. |
+| reports one already stored | Same row and id; wording and severity follow the newest scan. |
+| reports one marked `fixed` | Reopened as `confirmed`, but only if the scan started after it was marked fixed. |
+| reports one marked `refuted` or `mitigated` | Status kept. |
+| completes without reporting it | Status kept; "not seen" is recorded. Stopped and diff-only scans record nothing. |
+| is a rerun that validated it as `fixed` | Marked `fixed`, unless its status was changed after the rerun started. |
+
+A finding is recognised by exact title plus CWE, location and method. If only the title
+changed, it still matches when exactly one stored finding is at that place
+(`venery/matching.py`). A reworded finding with no CWE or location is stored as new.
+
+Each scan sighting and status change is kept in the `finding_events` table and shown
+under **History** in the Reports drawer (`GET /api/findings/{id}/history`).
+
 ### Snapshot-replace semantics
 
-Every module that persists findings follows the same pattern on each sync:
+Lymer replaces its findings on each re-model, carrying statuses over by `stable_id`:
 
 ```
 upsert_asset(...)                              # ensure the asset exists
@@ -101,9 +124,8 @@ store.delete_findings(asset_id, source="...")  # drop this module's prior findin
 store.add_findings([...])                       # re-add the fresh set (or add_finding per item)
 ```
 
-So a module's view of an asset is fully refreshed each run — it never leaves stale
-findings behind. (The trade-off: a sync that runs during a partial upstream outage
-can replace a full snapshot with a smaller one.)
+So Lymer's view of an asset is fully refreshed each run. (The trade-off: a sync that
+runs during a partial upstream outage can replace a full snapshot with a smaller one.)
 
 There are **no schema migrations / versioning** — tables are created with
 `CREATE TABLE IF NOT EXISTS`. Plan column changes accordingly.
@@ -149,8 +171,8 @@ keyword like `auth` also matches text containing `authentication`/`authorization
 If no confirmed keywords are found it returns `[]`.
 
 This runs when Penthound findings are synced (`POST /api/scans/{id}/sync-findings`):
-the synced findings are written as `source=penthound`, `status=confirmed`, and any
-matching Lymer predictions are flipped to `confirmed`. The matching is a
+Lymer predictions that match a confirmed finding from that scan are flipped to
+`confirmed`. The matching is a
 deliberately simple keyword/substring intersection — it can over-match on common
 tokens, so statuses remain editable in Reports.
 

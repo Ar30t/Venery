@@ -215,8 +215,18 @@ def test_batch_respects_varchar_limits(sample_report: dict[str, Any]) -> None:
         for key in varchar_keys:
             value = item.get(key)
             if isinstance(value, str):
-                limit = 511 if key == "title" else 4000 if key == "file_path" else 50 if key == "cve" else 500
-                assert len(value) <= limit, f"{item.get('unique_id_from_tool')} {key} len={len(value)}"
+                limit = (
+                    511
+                    if key == "title"
+                    else 4000
+                    if key == "file_path"
+                    else 50
+                    if key == "cve"
+                    else 500
+                )
+                assert len(value) <= limit, (
+                    f"{item.get('unique_id_from_tool')} {key} len={len(value)}"
+                )
 
 
 def test_reports_to_batch_json(sample_report: dict[str, Any]) -> None:
@@ -405,7 +415,12 @@ def test_push_finding(
 
     from penthound.integrations.defectdojo.client import push_finding
 
-    report = {"id": "vuln-0001", "title": "XSS", "severity": "medium", "description": "Reflected XSS"}
+    report = {
+        "id": "vuln-0001",
+        "title": "XSS",
+        "severity": "medium",
+        "description": "Reflected XSS",
+    }
     push_finding(report, tracer)
 
     mock_request.assert_called_once()

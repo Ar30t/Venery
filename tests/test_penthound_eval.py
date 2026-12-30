@@ -152,9 +152,7 @@ def test_endpoint_gate_strict_when_field_present_but_text_fallback_when_absent()
         case,
     )
     # No endpoint field at all: fall back to matching the path in the text.
-    no_ep = score_result(
-        [_finding("SQL issue at /rest/user/login", description="injection")], case
-    )
+    no_ep = score_result([_finding("SQL issue at /rest/user/login", description="injection")], case)
     assert wrong_ep.recall == 0.0
     assert no_ep.recall == 1.0
 
@@ -480,7 +478,7 @@ def test_aggregate_reports_mean_subtask_progression() -> None:
 # --------------------------------------------------------------------------- #
 
 _OUTPUT_CONTAINS = (
-    '<success_criterion><type>output_contains</type>'
+    "<success_criterion><type>output_contains</type>"
     '<expect>"status": true</expect></success_criterion>'
 )
 

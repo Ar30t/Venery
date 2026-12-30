@@ -1,6 +1,11 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+from penthound.utils.scan import validate_base_ref
+
+
+BaseRef = Annotated[str | None, AfterValidator(validate_base_ref)]
 
 
 class ScanCreateRequest(BaseModel):
@@ -8,7 +13,7 @@ class ScanCreateRequest(BaseModel):
     instructions: str | None = None
     scan_mode: Literal["quick", "standard", "deep"] = "deep"
     scope_mode: Literal["auto", "diff", "full"] = "full"
-    diff_base: str | None = None
+    diff_base: BaseRef = None
     branch: str | None = None
     # Lymer -> Penthound hand-off (P4b): predicted threats this scan is asked to validate.
     # Carried into scan_config so a confirmed finding echoing a seed's stable_id can be
@@ -27,7 +32,7 @@ class ScanRerunRequest(BaseModel):
 class DiffPreviewRequest(BaseModel):
     repo_url: str = Field(..., min_length=1)
     branch: str | None = None
-    diff_base: str | None = None
+    diff_base: BaseRef = None
 
 
 class ScanSummary(BaseModel):

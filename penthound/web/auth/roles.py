@@ -56,17 +56,34 @@ def _builtin_roles() -> list[Role]:
     module_wildcards = [f"{m}:*" for m in modules]
     module_reads = [f"{m}:read" for m in modules]
     return [
-        Role("admin", "Administrator", ["*"],
-             "Full access, including settings, roles and API keys.", builtin=True),
-        Role("operator", "Operator", [*module_wildcards, "platform:config_read"],
-             "Run and manage every module; view settings. No settings edits or user admin.",
-             builtin=True),
-        Role("viewer", "Viewer", [*module_reads, "platform:config_read"],
-             "Read-only access across all modules.", builtin=True),
-        Role("connector", "Connector agent",
-             ["connector:register", "connector:heartbeat", "connector:read"],
-             "For a cross-account connector agent's API key — register + heartbeat only.",
-             builtin=True),
+        Role(
+            "admin",
+            "Administrator",
+            ["*"],
+            "Full access, including settings, roles and API keys.",
+            builtin=True,
+        ),
+        Role(
+            "operator",
+            "Operator",
+            [*module_wildcards, "platform:config_read"],
+            "Run and manage every module; view settings. No settings edits or user admin.",
+            builtin=True,
+        ),
+        Role(
+            "viewer",
+            "Viewer",
+            [*module_reads, "platform:config_read"],
+            "Read-only access across all modules.",
+            builtin=True,
+        ),
+        Role(
+            "connector",
+            "Connector agent",
+            ["connector:register", "connector:heartbeat", "connector:read"],
+            "For a cross-account connector agent's API key — register + heartbeat only.",
+            builtin=True,
+        ),
     ]
 
 
@@ -113,9 +130,7 @@ class RoleStore:
                     # Drop capabilities of since-removed modules: they grant nothing, and
                     # keeping them would make _validate reject every later edit.
                     capabilities=[
-                        str(c)
-                        for c in item.get("capabilities", [])
-                        if is_valid_capability(str(c))
+                        str(c) for c in item.get("capabilities", []) if is_valid_capability(str(c))
                     ],
                     description=str(item.get("description", "")),
                     builtin=False,
@@ -137,9 +152,7 @@ class RoleStore:
     def get(self, name: str) -> Role | None:
         return next((r for r in self.list_roles() if r.name == name), None)
 
-    def create(
-        self, name: str, label: str, capabilities: list[str], description: str = ""
-    ) -> Role:
+    def create(self, name: str, label: str, capabilities: list[str], description: str = "") -> Role:
         role = Role(
             name=name, label=label, capabilities=list(capabilities), description=description
         )

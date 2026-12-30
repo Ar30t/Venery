@@ -208,9 +208,10 @@ def test_delete_seed_override_restores_builtin_live() -> None:
     assert mr.delete_model(seed_id) is True
     assert mr.is_registered(seed_id)
     assert supports_reasoning(model=seed_id) is True
-    assert litellm.model_cost[seed_id]["input_cost_per_token"] == mr.SEED_MODELS[seed_id][
-        "input_cost_per_token"
-    ]
+    assert (
+        litellm.model_cost[seed_id]["input_cost_per_token"]
+        == mr.SEED_MODELS[seed_id]["input_cost_per_token"]
+    )
     assert {r["model_id"]: r["source"] for r in mr.list_models()}[seed_id] == "builtin"
 
 
@@ -258,8 +259,12 @@ def test_merge_applies_pricing_while_preserving_capability() -> None:
     mid = "xai/grok-4.7"
     merged = mr._merge_preserving_capabilities(
         mid,
-        {"litellm_provider": "xai", "mode": "chat", "input_cost_per_token": 0.000002,
-         "supports_function_calling": False},
+        {
+            "litellm_provider": "xai",
+            "mode": "chat",
+            "input_cost_per_token": 0.000002,
+            "supports_function_calling": False,
+        },
     )
     assert merged["input_cost_per_token"] == 0.000002  # pricing applied
     assert merged["supports_function_calling"] is True  # capability preserved

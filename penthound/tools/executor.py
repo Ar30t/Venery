@@ -383,9 +383,7 @@ async def process_tool_invocations(
                 {"role": "tool", "tool_call_id": call_id, "content": observation_xml}
             )
         if all_images:
-            content: list[dict[str, Any]] = [
-                {"type": "text", "text": "Tool call screenshots:"}
-            ]
+            content: list[dict[str, Any]] = [{"type": "text", "text": "Tool call screenshots:"}]
             content.extend(all_images)
             conversation_history.append({"role": "user", "content": content})
         return should_agent_finish
