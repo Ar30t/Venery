@@ -1,0 +1,252 @@
+{
+  "name": "Microservices over an internal mesh",
+  "summary": "An e-commerce system built from a dozen microservices communicating over gRPC in Kubernetes. No mutual TLS is used between services; any service trusts all traffic from inside the cluster. An edge API gateway authenticates users and forwards a user-context header. Each service owns its own database and a shared Redis holds session state. Secrets are injected as plaintext environment variables. Key risks: the unsanitized user-context header allows external impersonation; lack of internal authentication allows any compromised service to spoof users; shared Redis exposes sessions; plaintext secrets expose credentials; and unencrypted internal traffic enables data theft.",
+  "components": [
+    {
+      "name": "User",
+      "kind": "entity",
+      "description": "",
+      "zone": "External"
+    },
+    {
+      "name": "API Gateway",
+      "kind": "process",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Order Service",
+      "kind": "process",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Payment Service",
+      "kind": "process",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Catalog Service",
+      "kind": "process",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Order Database",
+      "kind": "store",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Payment Database",
+      "kind": "store",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Catalog Database",
+      "kind": "store",
+      "description": "",
+      "zone": "Internal"
+    },
+    {
+      "name": "Redis Session Store",
+      "kind": "store",
+      "description": "",
+      "zone": "Internal"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "External-to-Internal",
+      "description": "Boundary between untrusted external users and the internal cluster, enforced by API Gateway authentication."
+    }
+  ],
+  "data_flows": [
+    {
+      "source": "User",
+      "target": "API Gateway",
+      "label": "HTTPS API requests with authentication tokens"
+    },
+    {
+      "source": "API Gateway",
+      "target": "Order Service",
+      "label": "gRPC call with user-context header"
+    },
+    {
+      "source": "API Gateway",
+      "target": "Payment Service",
+      "label": "gRPC call with user-context header"
+    },
+    {
+      "source": "API Gateway",
+      "target": "Catalog Service",
+      "label": "gRPC call with user-context header"
+    },
+    {
+      "source": "Order Service",
+      "target": "Payment Service",
+      "label": "gRPC call to process payment (may forward user context)"
+    },
+    {
+      "source": "Order Service",
+      "target": "Order Database",
+      "label": "SQL queries"
+    },
+    {
+      "source": "Payment Service",
+      "target": "Payment Database",
+      "label": "SQL queries"
+    },
+    {
+      "source": "Catalog Service",
+      "target": "Catalog Database",
+      "label": "Read queries"
+    },
+    {
+      "source": "Order Service",
+      "target": "Redis Session Store",
+      "label": "Read/write session data"
+    },
+    {
+      "source": "Payment Service",
+      "target": "Redis Session Store",
+      "label": "Read/write session data"
+    }
+  ],
+  "threats": [
+    {
+      "stable_id": "5ebab8e3fa0ba7f2",
+      "title": "User Impersonation via Unsanitized User-Context Header",
+      "component": "API Gateway",
+      "stride": "Spoofing",
+      "description": "The API Gateway may forward a user-context header received from the client without validating or overwriting it. An external attacker can inject an arbitrary user ID header, impersonating any user.",
+      "attack_scenario": "Attacker sends an HTTPS request to the API Gateway with an HTTP header (e.g., X-User-ID: admin123) that the gateway blindly passes to downstream microservices, which trust it as the authenticated identity.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "critical",
+      "mitigations": [
+        "API Gateway must always discard any user-context header from incoming requests and set a new, cryptographically signed header (e.g., signed JWT) based on the verified authentication token.",
+        "Implement a dedicated internal authentication mechanism (mTLS + SPIFFE) so downstream services verify the header's authenticity."
+      ],
+      "penthound_testable": true,
+      "rationale": "Trivial to exploit by any external attacker, leading to full account takeover and privilege escalation. Likelihood and impact are both high."
+    },
+    {
+      "stable_id": "6dff9777270b4b3f",
+      "title": "Session Data Leakage via Shared Redis Without Isolation",
+      "component": "Redis Session Store",
+      "stride": "Information Disclosure",
+      "description": "All internal services can access the shared Redis instance, and there is no authentication or network segmentation. A compromised service can read all user session tokens and hijack active sessions.",
+      "attack_scenario": "A Catalog Service pod under attacker control connects to Redis and issues a SCAN or GET command to retrieve session data for all users, then uses those tokens to impersonate them.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enforce Kubernetes Network Policies to restrict Redis access to only the services that require it.",
+        "Implement Redis authentication (require AUTH) with unique credentials per service.",
+        "Scope session data per service (e.g., prefix keys) or use dedicated Redis instances for sensitive operations.",
+        "Encrypt session data at rest or only store opaque, signed session IDs."
+      ],
+      "penthound_testable": true,
+      "rationale": "Any attacker who compromises a single internal service (high likelihood) can directly access session data (high impact)."
+    },
+    {
+      "stable_id": "501a3f25eaa66d8a",
+      "title": "Credential Exposure Through Plaintext Environment Variables",
+      "component": "Payment Service",
+      "stride": "Information Disclosure",
+      "description": "Secrets such as database passwords and API keys are injected as plaintext environment variables. Any process that can read the pod's env (e.g., via /proc/self/environ or a compromised application) trivially leaks these credentials.",
+      "attack_scenario": "An attacker exploits a remote code execution flaw in the Payment Service, then dumps the environment variables to obtain the Payment Database password, gaining full control over the payment data store.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "high",
+      "mitigations": [
+        "Use Kubernetes Secrets with encryption at rest and mount them as files, never as environment variables.",
+        "Adopt a secrets management tool (HashiCorp Vault, cloud-native secret manager) that dynamically injects credentials.",
+        "Rotate credentials frequently and minimize the blast radius (service-specific DB accounts)."
+      ],
+      "penthound_testable": true,
+      "rationale": "RCE is a common attack (high likelihood), and secrets give direct database access (high impact)."
+    },
+    {
+      "stable_id": "ba8416422acdc985",
+      "title": "Internal Service Spoofs User Identity via Unauthenticated gRPC",
+      "component": "Order Service",
+      "stride": "Spoofing",
+      "description": "Because there is no mutual TLS or service-to-service authentication, any service inside the cluster can call the Order Service and forge the user-context header to impersonate any user.",
+      "attack_scenario": "An attacker compromises a low-privilege service (e.g., a vulnerable Catalog Service). From that pod, the attacker makes gRPC calls to the Order Service, supplying a header containing a victim's user ID to place fraudulent orders, or to the Payment Service to steal payment data.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement mutual TLS (mTLS) across all gRPC services, combined with service identity verification (e.g., SPIFFE).",
+        "Replace the user-context header with a signed token (e.g., JWT) issued by the gateway, and enforce validation in every microservice.",
+        "Apply Kubernetes Network Policies to restrict which pods can communicate with the Order Service and Payment Service."
+      ],
+      "penthound_testable": true,
+      "rationale": "Requires an initial compromise of another service (medium likelihood). If achieved, impact is high—attackers can perform actions as any user."
+    },
+    {
+      "stable_id": "9f3e0bfa2a25b9d6",
+      "title": "Tampering of User Sessions via Direct Redis Write",
+      "component": "Redis Session Store",
+      "stride": "Tampering",
+      "description": "An internal attacker can modify or inject session data into Redis, enabling session fixation or elevation of privileges.",
+      "attack_scenario": "A malicious service writes a crafted session key with admin-level attributes into Redis, then forces a user to use that session ID, granting elevated access.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Same as above: network segmentation, Redis authentication, and signed session tokens.",
+        "Consider switching to stateless signed JWTs for sessions, removing the need for a mutable shared store."
+      ],
+      "penthound_testable": true,
+      "rationale": "Requires write access to Redis (medium), but can lead to widespread account takeover (high)."
+    },
+    {
+      "stable_id": "2b4df48642e5e534",
+      "title": "Interception of Internal Service-to-Service Communication",
+      "component": "API Gateway",
+      "stride": "Information Disclosure",
+      "description": "Internal gRPC traffic and database connections are unencrypted. An attacker with network sniffing capabilities inside the cluster can capture sensitive data (user tokens, personal information, payment details).",
+      "attack_scenario": "A compromised pod runs a packet sniffer on the Kubernetes CNI, capturing gRPC streams and extracting plaintext session tokens or credit card numbers sent from the API Gateway to Payment Service.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enable TLS for all internal communication (gRPC with TLS, database connections with TLS).",
+        "Use service mesh (e.g., Istio) with automatic mTLS and traffic encryption."
+      ],
+      "penthound_testable": true,
+      "rationale": "Requires network access inside the cluster (medium), but once achieved, vast amounts of sensitive data can be exfiltrated (high)."
+    },
+    {
+      "stable_id": "29044db165133304",
+      "title": "Denial of Service on Shared Redis Session Store",
+      "component": "Redis Session Store",
+      "stride": "Denial of Service",
+      "description": "A single microservice (malicious or misbehaving) can exhaust Redis resources by flooding it with requests or storing excessive data, causing session outages for the entire platform.",
+      "attack_scenario": "A bug in the Order Service creates millions of session writes per second, filling Redis memory and causing OOM, making all user sessions unavailable.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement per-service rate limiting and resource quotas on Redis.",
+        "Use separate Redis instances or shard sessions per service so that one service cannot take down others.",
+        "Monitor and alert on abnormal Redis usage."
+      ],
+      "penthound_testable": false,
+      "rationale": "Accidental or deliberate abuse is plausible (medium), and session disruption impacts all users (high)."
+    }
+  ],
+  "asset_id": null
+}

@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: penthound-hub-cfg
+  labels:
+    {{- include "penthound-hub.labels" . | nindent 4 }}
+data:
+  # Rendered at pod start with the private key spliced in. One [Peer] per connector;
+  # AllowedIPs routes that connector's scoped target CIDRs into its tunnel. MASQUERADE
+  # -o wg0 SNATs A-side traffic to the overlay so connectors only see overlay sources.
+  wg0.conf.tmpl: |
+    [Interface]
+    Address = {{ .Values.hub.overlayAddress }}
+    ListenPort = {{ .Values.hub.listenPort }}
+    PrivateKey = __PRIVKEY__
+    PostUp = sysctl -w net.ipv4.ip_forward=1
+    PostUp = iptables -t nat -A POSTROUTING -o wg0 -j MASQUERADE
+    {{- range .Values.peers }}
+    [Peer]
+    # {{ .name }}
+    PublicKey = {{ required "peer.publicKey is required" .publicKey }}
+    AllowedIPs = {{ .overlayIp }}/32{{ range .targetCidrs }}, {{ . }}{{ end }}
+    PersistentKeepalive = 25
+    {{- end }}

@@ -1,0 +1,43 @@
+# Phase 0 spike — WireGuard connector in ACCOUNT B (THROWAWAY). Not for production.
+# Dials OUT to the gateway's NLB (no inbound Service here — that's the whole point) and
+# NATs tunnel traffic onto B's network to reach the private target. wg0.conf comes from
+# the `wg-config` Secret the runbook creates.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wg-connector
+  labels: { app: wg-connector }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: wg-connector }
+  template:
+    metadata:
+      labels: { app: wg-connector }
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: wg
+          image: alpine:3.20
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              apk add --no-cache wireguard-tools iptables >/dev/null
+              install -m 600 /cfg/wg0.conf /etc/wireguard/wg0.conf
+              wg-quick up wg0    # kernel module (present on EKS AL2023 nodes)
+              wg show
+              exec sleep infinity
+          securityContext:
+            runAsUser: 0
+            privileged: true   # writable /proc/sys for net.ipv4.ip_forward
+          volumeMounts:
+            - { name: cfg, mountPath: /cfg, readOnly: true }
+            - { name: tun, mountPath: /dev/net/tun }
+      volumes:
+        - name: cfg
+          secret: { secretName: wg-config }
+        - name: tun
+          hostPath: { path: /dev/net/tun, type: CharDevice }
+# NOTE: intentionally NO Service — the connector only makes an OUTBOUND WireGuard
+# connection to the gateway. Account B exposes nothing inbound.

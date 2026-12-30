@@ -1,0 +1,12 @@
+# dev overlay. The host and node group are placeholders; set your own.
+ingress:
+  host: venery.dev.example.com
+  className: kong
+  tlsSecret: ""
+
+nodeSelector:
+  eks.amazonaws.com/nodegroup: dev-venery
+
+# This env owns the cluster-scoped PriorityClass.
+priorityClass:
+  create: true

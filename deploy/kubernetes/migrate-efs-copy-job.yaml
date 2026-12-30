@@ -1,0 +1,48 @@
+# One-shot data copy for the EBS -> EFS migration of penthound-data.
+# NOT part of kustomization.yaml — applied manually by scripts/migrate-penthound-data-to-efs.sh
+# AFTER scaling penthound-web to 0 (so the RWO EBS volume is free to mount here).
+#
+# Runs as root to read the source files (owned by 65534/nobody on EBS); writes to the
+# EFS access point, which stamps its own uid/gid, so ownership on the target is uniform
+# and the non-root web pod can read/write it afterwards.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: penthound-data-efs-copy
+  namespace: venery
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: penthound-data-efs-copy
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 0
+      containers:
+        - name: copy
+          image: public.ecr.aws/docker/library/busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              echo "== source (EBS) /old =="; ls -la /old
+              # Recursive copy incl. dotfiles; content is what matters (SQLite DBs, run
+              # dirs, checkpoints). Ownership is forced uniform by the EFS access point.
+              cp -r /old/. /new/
+              echo "== target (EFS) /new =="; ls -la /new
+              echo "copy complete"
+          volumeMounts:
+            - name: old
+              mountPath: /old
+            - name: new
+              mountPath: /new
+      volumes:
+        - name: old
+          persistentVolumeClaim:
+            claimName: penthound-data # existing EBS volume (RWO — free once web is scaled to 0)
+        - name: new
+          persistentVolumeClaim:
+            claimName: penthound-data-efs # new regional EFS volume (RWX)

@@ -1,0 +1,716 @@
+/* ============================================================================
+   penthound.css — module-scoped styles for the AI-pentest console.
+   Imported once from Dashboard.tsx; bundled globally so classes are available
+   app-wide and (being imported after App.css) these rules win the cascade,
+   letting us override the shared scan styles without editing App.css.
+
+   Theming contract: tint ONLY with rgba(var(--accent-rgb), x) / var(--accent).
+   Severity is categorical and INDEPENDENT of the brand accent — it uses the
+   --sev-* tokens and ALWAYS pairs color with a text label or glyph.
+   ============================================================================ */
+
+/* ---------------------------------------------------------------------------
+   Dashboard — live-refresh indicator
+   --------------------------------------------------------------------------- */
+.page-card__title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.pwn-live-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.pwn-live-meta__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--outcome-stopped);
+  flex-shrink: 0;
+  animation: settings-dot-pulse 1.6s ease-in-out infinite;
+}
+
+.pwn-live-meta--idle .pwn-live-meta__dot {
+  background: var(--muted-dim);
+  box-shadow: none;
+  animation: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Agent list — now keyboard-accessible <button> rows. Reset the button chrome
+   so the existing .agent-list__item layout (flex row) still applies, and let
+   the item fill the list row.
+   --------------------------------------------------------------------------- */
+.agent-list__row {
+  list-style: none;
+}
+
+.agent-list__item {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+/* ---------------------------------------------------------------------------
+   ScanPage header — run-cost & progress meter
+   --------------------------------------------------------------------------- */
+.scan-header-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.scan-header-meter__item {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.scan-header-meter__label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.scan-header-meter__value {
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+  line-height: 1.1;
+}
+
+.scan-header-meter__sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--hairline);
+}
+
+/* Header action grouping: separate the destructive Delete from common actions. */
+.scan-header-actions__divider {
+  width: 1px;
+  align-self: stretch;
+  min-height: 1.6rem;
+  background: var(--hairline);
+  margin: 0 0.15rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Severity — non-color cues (glyph + per-level foreground) now live in the
+   always-loaded global sheet (App.css .finding-severity-pill) so the glyph
+   renders on every route, not only after a Penthound page has loaded this chunk.
+   --------------------------------------------------------------------------- */
+
+/* Differentiate stopped vs unknown (were byte-identical gray). */
+.status-stopped {
+  background: rgba(var(--ink-rgb), 0.1) !important;
+  color: var(--text) !important;
+  font-weight: 600;
+}
+.status-unknown {
+  background: rgba(var(--ink-rgb), 0.05) !important;
+  color: var(--muted) !important;
+  font-style: italic;
+}
+
+/* ---------------------------------------------------------------------------
+   Findings triage rail — severity distribution + sort + filter
+   --------------------------------------------------------------------------- */
+.panel--findings .panel__head {
+  flex-wrap: wrap;
+}
+
+.sev-distribution {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.sev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  padding: 0.12rem 0.4rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  line-height: 1.2;
+}
+
+.sev-chip__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.sev-chip--critical {
+  color: var(--sev-critical);
+  background: var(--sev-critical-bg);
+  border-color: rgba(var(--sev-critical-rgb), 0.4);
+}
+.sev-chip--high {
+  color: var(--sev-high);
+  background: var(--sev-high-bg);
+  border-color: rgba(var(--sev-high-rgb), 0.36);
+}
+.sev-chip--medium {
+  color: var(--sev-medium);
+  background: var(--sev-medium-bg);
+  border-color: rgba(var(--sev-medium-rgb), 0.32);
+}
+.sev-chip--low {
+  color: var(--sev-low);
+  background: var(--sev-low-bg);
+  border-color: rgba(var(--sev-low-rgb), 0.3);
+}
+.sev-chip--info {
+  color: var(--sev-info);
+  background: var(--sev-info-bg);
+  border-color: rgba(var(--sev-info-rgb), 0.28);
+}
+
+.findings-filter {
+  display: flex;
+  gap: 0.3rem;
+  padding: 0.55rem 0.65rem 0;
+  flex-wrap: wrap;
+}
+
+/* Critical/High rollup chip in the ScanPage header. */
+.scan-header-rollup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid rgba(var(--sev-critical-rgb), 0.4);
+  background: var(--sev-critical-bg);
+  color: var(--sev-critical);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.scan-header-rollup--clear {
+  border-color: rgba(var(--sev-low-rgb), 0.4);
+  background: var(--sev-low-bg);
+  color: var(--sev-low);
+}
+
+/* ---------------------------------------------------------------------------
+   Findings cards — keyboard-accessible buttons + severity left border.
+   Reset the <button> default look so the existing .finding-card styling holds.
+   --------------------------------------------------------------------------- */
+.finding-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border-left-width: 3px;
+  position: relative;
+}
+
+.finding-card.sev-edge--critical {
+  border-left-color: var(--sev-critical);
+}
+.finding-card.sev-edge--high {
+  border-left-color: var(--sev-high);
+}
+.finding-card.sev-edge--medium {
+  border-left-color: var(--sev-medium);
+}
+.finding-card.sev-edge--low {
+  border-left-color: var(--sev-low);
+}
+.finding-card.sev-edge--info {
+  border-left-color: var(--sev-info);
+}
+
+.finding-card__new {
+  margin-left: 0.4rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+/* New-finding banner: surface arrivals without hijacking the reader's view. */
+.findings-new-banner {
+  margin: 0.5rem 0.65rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  width: calc(100% - 1.3rem);
+  text-align: left;
+}
+
+.findings-new-banner:hover {
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+/* Inline detail header: title + the "View details" (open full dialog) button. */
+.finding-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+.finding-detail__head h4 {
+  margin: 0;
+}
+
+/* Empty / no-selection prompt in the detail pane. */
+.finding-detail__prompt {
+  padding: 1.1rem 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+/* Verification evidence as labeled rows instead of a raw JSON dump. */
+.finding-evidence {
+  margin-top: 0.5rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.finding-evidence__row {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) 1fr;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.finding-evidence__key {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.66rem;
+  padding-top: 0.05rem;
+}
+
+.finding-evidence__val {
+  color: var(--text);
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Activity feed — typed visual weight + filter bar
+   --------------------------------------------------------------------------- */
+.feed-filter {
+  display: flex;
+  gap: 0.3rem;
+  padding: 0.55rem 0.65rem 0.4rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Finding events get distinct weight: accent left-border + elevated bg so they
+   pop out of the tool-call firehose. Severity-tinted variants below. */
+.event-row--finding {
+  border-left: 3px solid var(--accent);
+  background: rgba(var(--accent-rgb), 0.06);
+  padding-left: 0.55rem;
+}
+
+.event-row--finding.sev-edge--critical {
+  border-left-color: var(--sev-critical);
+  background: var(--sev-critical-bg);
+}
+.event-row--finding.sev-edge--high {
+  border-left-color: var(--sev-high);
+  background: var(--sev-high-bg);
+}
+.event-row--finding.sev-edge--medium {
+  border-left-color: var(--sev-medium);
+  background: var(--sev-medium-bg);
+}
+.event-row--finding.sev-edge--low {
+  border-left-color: var(--sev-low);
+  background: var(--sev-low-bg);
+}
+.event-row--finding.sev-edge--info {
+  border-left-color: var(--sev-info);
+  background: var(--sev-info-bg);
+}
+
+.event-row--finding .event-row__text {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.event-row__inline-pill {
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+
+/* Expand control for truncated rows (e.g. a tool call's full command/args). */
+.event-row__expand {
+  margin-left: 0.45rem;
+  padding: 0.02rem 0.4rem;
+  font: inherit;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.event-row__expand:hover {
+  background: rgba(var(--accent-rgb), 0.18);
+}
+
+.event-row__detail {
+  margin: 0.4rem 0 0;
+  padding: 0.5rem 0.65rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.event-row--error {
+  border-left: 3px solid var(--danger);
+  padding-left: 0.55rem;
+}
+
+/* ---------------------------------------------------------------------------
+   NewScan — adopt the platform page chrome
+   --------------------------------------------------------------------------- */
+.newscan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 880px) {
+  .newscan-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.newscan-form-card {
+  padding: 1.5rem;
+}
+
+.newscan-section-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0 0 0.6rem;
+}
+
+.newscan-section-label:not(:first-of-type) {
+  margin-top: 1.4rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.newscan-help {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin: 0 0 1.25rem;
+}
+
+.newscan-diff-preview {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  background: rgba(var(--accent-rgb), 0.06);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  color: var(--text);
+  display: grid;
+  gap: 0.2rem;
+}
+
+.newscan-diff-preview__count {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.newscan-diff-preview__meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+}
+
+.newscan-diff-hint {
+  color: var(--muted);
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.newscan-diff-actions {
+  margin-top: 0.6rem;
+}
+
+/* Pre-flight scope summary (the right rail). */
+.newscan-summary {
+  padding: 1.25rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.newscan-summary h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.newscan-summary__sub {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.newscan-summary__list {
+  list-style: none;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.newscan-summary__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+}
+
+.newscan-summary__key {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.newscan-summary__val {
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.newscan-summary__val--muted {
+  color: var(--muted-dim);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.newscan-summary__val--on {
+  color: var(--outcome-stopped);
+}
+
+.newscan-summary .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.newscan-summary__note {
+  margin: 0.75rem 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.45;
+  text-align: center;
+}
+
+.ly-seed-banner {
+  margin-bottom: 1.25rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Finding detail dialog — full-width comfortable read of a single finding,
+   opened from the cramped inline rail via "View details".
+   --------------------------------------------------------------------------- */
+.pwn-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 1rem 2rem;
+  background: var(--scrim);
+  overflow-y: auto;
+}
+
+.pwn-modal {
+  width: min(720px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 1.4rem 1.5rem;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.pwn-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.pwn-modal__head-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pwn-modal__close {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.3rem;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+.pwn-modal__close:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.pwn-modal__title {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.pwn-modal__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0 0 0.4rem;
+  padding: 0.85rem 1rem;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+.pwn-modal__grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.pwn-modal__grid dt {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.pwn-modal__grid dd {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+.pwn-modal__target {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.pwn-modal__section {
+  margin-top: 1.1rem;
+}
+.pwn-modal__section h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.pwn-modal__desc {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pwn-modal {
+    animation: pwn-modal-in var(--motion-normal) var(--ease-out-expo);
+  }
+  @keyframes pwn-modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* ── Motion & material polish (additive; loops gated for reduced-motion) ── */
+.finding-card {
+  transition: transform var(--motion-normal) var(--ease-out-expo),
+              box-shadow var(--motion-normal) var(--ease-out-expo),
+              border-color var(--motion-normal) var(--ease-out-expo);
+}
+.finding-card:hover { box-shadow: var(--shadow-md); }
+/* .finding-severity-pill hover glyph animation moved to App.css (global sheet). */
+.event-row--finding .event-row__text { font-weight: 700; }

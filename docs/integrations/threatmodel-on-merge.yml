@@ -1,0 +1,164 @@
+# Lymer — model the merged code on every merged PR.
+#
+# TEMPLATE for a PRODUCT repo. Copy this file into that repo at:
+#   .github/workflows/threatmodel-on-merge.yml
+#
+# On each merged PR it asks Venery (https://venery.dev.example.com) to (re)build a
+# STRIDE threat model of the repo at the merge commit, waits for it, and writes a
+# summary + a PR comment. Because it re-models the same asset each time, Venery keeps
+# one living register per repo (reworded threats keep their identity, triage carries
+# over) rather than a fresh model each merge.
+#
+# ── Prerequisites (one-time) ────────────────────────────────────────────────
+#  1. Venery fetches the code itself via its own GitHub token, so that token
+#     (PENTHOUND_GIT_PAT on the Venery server) must have READ access to THIS repo.
+#     If Venery and this repo are in the same org, the org token usually covers it;
+#     for a private repo in another org, grant its PAT read access.
+#  2. API token: Venery enforces RBAC. Create a scoped API key in Venery
+#     (Settings -> Access -> API keys) bound to a role that grants BOTH
+#     `lymer:run` (submit a model) and `lymer:read` (poll the job),
+#     then add it as the repo secret VENERY_API_TOKEN — it's sent as a Bearer
+#     token below. On an RBAC-enabled instance this token is REQUIRED (without it
+#     the calls get 401); if the server still has auth disabled it's simply ignored.
+#  3. Nothing else — no code is uploaded from CI; only the repo URL + merge SHA are sent.
+
+name: Threat model on merge
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref/SHA to model (defaults to the checked-out commit)"
+        required: false
+
+# One model per repo at a time; never cancel an in-flight run.
+concurrency:
+  group: threatmodel-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write # for the summary comment on the merged PR (drop if unwanted)
+
+jobs:
+  threatmodel:
+    # Only a genuine merge (not a closed-without-merge PR), or a manual run.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true }}
+    runs-on: ubuntu-latest
+    env:
+      VENERY_URL: https://venery.dev.example.com
+      VENERY_API_TOKEN: ${{ secrets.VENERY_API_TOKEN }} # required once RBAC is on; key role needs lymer:run + lymer:read
+    steps:
+      - name: Submit threat-model job
+        id: submit
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          INPUT_REF: ${{ github.event.inputs.ref }}
+          FALLBACK_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ref="${MERGE_SHA:-${INPUT_REF:-$FALLBACK_SHA}}"
+          # Stable asset name (repo, not repo@sha) so every merge re-models the SAME
+          # Venery asset — the living register accrues versions instead of churning.
+          name="${REPO_NAME}"
+
+          auth=()
+          [ -n "${VENERY_API_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${VENERY_API_TOKEN}")
+
+          body=$(jq -n --arg url "$REPO_URL" --arg ref "$ref" --arg name "$name" \
+                   '{mode:"github_repo", url:$url, ref:$ref, name:$name}')
+          echo "Submitting threat-model job: $body"
+
+          # Capture the HTTP status so a rejected request gives an actionable error
+          # (the submit returns 202 on success).
+          resp=$(curl -sS -w $'\n%{http_code}' --retry 3 --retry-connrefused -X POST \
+                   "${VENERY_URL%/}/api/threatmodel/jobs" \
+                   -H "Content-Type: application/json" "${auth[@]}" -d "$body") || true
+          code=$(printf '%s' "$resp" | tail -n1)
+          resp=$(printf '%s' "$resp" | sed '$d')
+          case "$code" in
+            401|403)
+              echo "::error::Venery rejected the request (HTTP $code). Set repo secret VENERY_API_TOKEN to a Venery API key (Settings -> Access) whose role grants lymer:run AND lymer:read."
+              exit 1 ;;
+            2*) : ;;
+            *) echo "::error::Venery returned HTTP ${code:-000}: ${resp}"; exit 1 ;;
+          esac
+          echo "Response: $resp"
+
+          job_id=$(jq -r '.job_id // empty' <<<"$resp")
+          [ -n "$job_id" ] || { echo "::error::Venery did not return a job_id"; exit 1; }
+          echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the model
+        id: poll
+        run: |
+          set -euo pipefail
+          auth=()
+          [ -n "${VENERY_API_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${VENERY_API_TOKEN}")
+          job_id="${{ steps.submit.outputs.job_id }}"
+
+          status="running"
+          : > /tmp/tm-result.json
+          # Poll ~12 min (48 x 15s) to outlast the server-side job timeout (default 600s).
+          for i in $(seq 1 48); do
+            resp=$(curl -sS -w $'\n%{http_code}' "${VENERY_URL%/}/api/threatmodel/jobs/${job_id}" \
+                     -H "Content-Type: application/json" "${auth[@]}") || { sleep 15; continue; }
+            code=$(printf '%s' "$resp" | tail -n1); resp=$(printf '%s' "$resp" | sed '$d')
+            if [ "$code" = "401" ] || [ "$code" = "403" ]; then
+              echo "::error::Venery rejected polling (HTTP $code) — the VENERY_API_TOKEN role also needs lymer:read."
+              status="error"; break
+            fi
+            [ "$code" = "200" ] || { sleep 15; continue; }
+            status=$(jq -r '.status // "unknown"' <<<"$resp")
+            echo "poll $i — $status"
+            if [ "$status" = "done" ]; then printf '%s' "$resp" > /tmp/tm-result.json; break; fi
+            if [ "$status" = "error" ]; then
+              echo "::warning::threat model failed: $(jq -r '.error // "unknown"' <<<"$resp")"; break
+            fi
+            sleep 15
+          done
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Job summary
+        if: always()
+        run: |
+          set -euo pipefail
+          status="${{ steps.poll.outputs.status }}"
+          {
+            echo "## 🛡️ Lymer — threat model"
+            echo ""
+            echo "- **Repo:** \`${{ github.repository }}\`"
+            echo "- **Ref:** \`${{ steps.submit.outputs.ref }}\`"
+            echo "- **Status:** \`${status:-unknown}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = "done" ] && [ -s /tmp/tm-result.json ]; then
+            jq -r '
+              (.result.threats // []) as $t
+              | "- **Threats:** \($t|length)  —  "
+                + "critical \([ $t[]|select(.severity=="critical") ]|length), "
+                + "high \([ $t[]|select(.severity=="high") ]|length), "
+                + "medium \([ $t[]|select(.severity=="medium") ]|length), "
+                + "low \([ $t[]|select(.severity=="low") ]|length)\n"
+                + "- **Penthound-testable:** \([ $t[]|select(.penthound_testable) ]|length)"
+            ' /tmp/tm-result.json >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Open in Venery →](${VENERY_URL%/}/lymer)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the PR
+        if: ${{ github.event_name == 'pull_request' && steps.poll.outputs.status == 'done' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          summary=$(jq -r '
+            (.result.threats // []) as $t
+            | "\($t|length) threats — critical \([ $t[]|select(.severity=="critical") ]|length), high \([ $t[]|select(.severity=="high") ]|length), medium \([ $t[]|select(.severity=="medium") ]|length)"
+          ' /tmp/tm-result.json)
+          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" \
+            --body "🛡️ **Lymer** modeled the merged code: ${summary}. View the living register in [Venery](${VENERY_URL%/}/lymer)."

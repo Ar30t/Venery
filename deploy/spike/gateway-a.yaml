@@ -1,0 +1,60 @@
+# Phase 0 spike — WireGuard gateway in CLUSTER A (THROWAWAY). Not for production.
+# The stable endpoint the connector dials into; also the test client (has curl).
+# wg0.conf comes from the `wg-config` Secret the runbook creates.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wg-gateway
+  labels: { app: wg-gateway }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: wg-gateway }
+  template:
+    metadata:
+      labels: { app: wg-gateway }
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: wg
+          image: alpine:3.20
+          # Userspace WireGuard (wireguard-go) so we don't depend on the node's kernel
+          # module. Brings up wg0 from the mounted config, then idles.
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              apk add --no-cache wireguard-tools iptables curl >/dev/null
+              install -m 600 /cfg/wg0.conf /etc/wireguard/wg0.conf
+              wg-quick up wg0    # kernel module (present on EKS AL2023 nodes)
+              wg show
+              exec sleep infinity
+          securityContext:
+            runAsUser: 0
+            privileged: true   # writable /proc/sys for net.ipv4.ip_forward
+          volumeMounts:
+            - { name: cfg, mountPath: /cfg, readOnly: true }
+            - { name: tun, mountPath: /dev/net/tun }
+      volumes:
+        - name: cfg
+          secret: { secretName: wg-config }
+        - name: tun
+          hostPath: { path: /dev/net/tun, type: CharDevice }
+---
+# UDP listener the connector in account B dials OUT to. Internet-facing NLB so B needs
+# NO peering/inbound; RESTRICT the source range to B's egress IP in a real run.
+apiVersion: v1
+kind: Service
+metadata:
+  name: wg-gateway
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  selector: { app: wg-gateway }
+  ports:
+    - name: wg
+      protocol: UDP
+      port: 51820
+      targetPort: 51820

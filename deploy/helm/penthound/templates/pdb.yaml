@@ -1,0 +1,16 @@
+{{- if .Values.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: penthound-web
+  labels:
+    {{- include "penthound.commonLabels" . | nindent 4 }}
+    app.kubernetes.io/component: penthound-web
+spec:
+  # Single replica running in-process scans: refuse voluntary disruptions (drains,
+  # autoscaler scale-down, node-group rollouts) so an automated action can't kill a scan.
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "penthound.web.selectorLabels" . | nindent 6 }}
+{{- end }}

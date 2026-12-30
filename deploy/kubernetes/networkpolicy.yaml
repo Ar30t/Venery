@@ -1,0 +1,70 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: penthound-web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: penthound-web
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: penthound-sandbox
+      ports:
+        - protocol: TCP
+          port: 48081
+        - protocol: TCP
+          port: 48080
+    # DNS (CoreDNS) — required to resolve the EKS API server, LLM, and integrations.
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # EKS API server + external HTTPS (LLM endpoint, DefectDojo, Confluence, etc.).
+    # The API server is reached via a ClusterIP that DNATs to non-pod ENIs, so a
+    # podSelector-scoped rule does NOT cover it — an ipBlock is required.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: penthound-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: penthound-sandbox
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: penthound-web
+      ports:
+        - protocol: TCP
+          port: 48081
+        - protocol: TCP
+          port: 48080
+  egress:
+    - {}

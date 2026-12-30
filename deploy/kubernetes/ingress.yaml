@@ -1,0 +1,26 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: penthound-web
+  annotations:
+    # TLS: use cert-manager or your ingress controller's TLS settings.
+    # nginx.ingress.kubernetes.io/auth-type: basic
+    # nginx.ingress.kubernetes.io/auth-secret: penthound-basic-auth
+    # nginx.ingress.kubernetes.io/auth-realm: "Penthound"
+spec:
+  ingressClassName: kong
+  rules:
+    - host: venery.dev.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: penthound-web
+                port:
+                  name: http
+ # tls:
+ #   - hosts:
+ #       - venery.dev.example.com
+ #     secretName: penthound-web-tls

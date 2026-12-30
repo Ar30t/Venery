@@ -1,0 +1,12 @@
+# staging overlay — STUB (env not live yet). Fill host/namespace/tag when provisioned.
+ingress:
+  host: venery.staging.example.com
+  tlsSecret: penthound-web-tls-staging
+
+# nodeSelector: pin to the staging node group when it exists.
+# nodeSelector:
+#   eks.amazonaws.com/nodegroup: staging-venery
+
+# The cluster-scoped PriorityClass is owned by dev — do NOT recreate.
+priorityClass:
+  create: false

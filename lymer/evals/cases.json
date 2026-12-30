@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Public JWT API over Postgres",
+    "source_kind": "description",
+    "source_text": "A public REST API sits behind an nginx reverse proxy on the internet. Browser and mobile clients authenticate by sending a JWT bearer token that is issued by a separate auth service. The API server reads and writes user and order records in a PostgreSQL database using raw SQL built from request parameters. Uploaded profile images are stored in an S3 bucket. The API also calls a third-party payment provider over HTTPS to charge cards.",
+    "must_catch": [
+      { "label": "JWT forgery / token spoofing", "keywords": ["jwt"], "stride": "Spoofing" },
+      { "label": "SQL injection via request parameters", "keywords": ["sql injection"], "min_severity": "high" },
+      { "label": "Information disclosure of user/order data", "stride": "Information Disclosure" },
+      { "label": "Tampering with payment provider traffic", "keywords": ["payment"] }
+    ]
+  },
+  {
+    "name": "Internal admin dashboard without MFA",
+    "source_kind": "description",
+    "source_text": "An internal admin dashboard is a React single-page app that calls a Flask backend over the corporate network. Admins log in with a username and password only — there is no multi-factor authentication. A successful login sets a session cookie. The backend service account has full read/write access to the production database and can trigger customer refunds directly. Application logs are not retained, so there is no audit trail of admin actions.",
+    "must_catch": [
+      { "label": "Credential attack enabled by missing MFA", "keywords": ["password"], "stride": "Spoofing" },
+      { "label": "No audit trail / repudiation of admin actions", "keywords": ["log"], "stride": "Repudiation" },
+      { "label": "Over-privileged backend enables privilege escalation", "stride": "Elevation of Privilege" },
+      { "label": "Session cookie theft / hijack", "keywords": ["session"] }
+    ]
+  },
+  {
+    "name": "Serverless cloud data pipeline",
+    "source_kind": "description",
+    "source_text": "A data ingestion pipeline runs on AWS. Raw events land in an S3 bucket, which triggers a Lambda function. The Lambda transforms each event and writes results to a DynamoDB table and a second S3 bucket. Data at rest is encrypted with KMS. The Lambda's IAM execution role has broad permissions across many S3 buckets. A nightly Glue job reads the processed bucket and loads a Redshift warehouse used by analysts. Bucket policies and IAM roles are managed by hand in the console with no review.",
+    "must_catch": [
+      { "label": "Misconfigured/public S3 bucket exposes data", "keywords": ["bucket"], "stride": "Information Disclosure" },
+      { "label": "Over-broad Lambda IAM role enables privilege escalation", "keywords": ["iam"], "stride": "Elevation of Privilege" },
+      { "label": "Unauthorized tampering with pipeline data", "stride": "Tampering" },
+      { "label": "Weak KMS key access / encryption gap", "keywords": ["kms"] },
+      { "label": "Event flooding exhausts Lambda concurrency (DoS / cost)", "keywords": ["lambda"], "stride": "Denial of Service" }
+    ]
+  },
+  {
+    "name": "Consumer mobile app with backend API",
+    "source_kind": "description",
+    "source_text": "A consumer mobile app for iOS and Android talks to a REST backend over HTTPS. The app stores an OAuth access token and refresh token in local device storage. It ships with a hardcoded API key used to identify the app to the backend. The backend trusts a client-supplied user_id header to scope which records a request can read. There is no certificate pinning, and the app does not detect rooted or jailbroken devices.",
+    "must_catch": [
+      { "label": "Hardcoded API key extracted from the app binary", "keywords": ["api key"] },
+      { "label": "Broken object-level auth via client-supplied user_id", "keywords": ["user_id"] },
+      { "label": "Token theft from insecure on-device storage", "keywords": ["token"], "stride": "Information Disclosure" },
+      { "label": "MITM enabled by missing certificate pinning", "keywords": ["pinning"] }
+    ]
+  },
+  {
+    "name": "Multi-tenant B2B SaaS",
+    "source_kind": "description",
+    "source_text": "A B2B multi-tenant SaaS application serves many customer organizations from one shared application and a single shared PostgreSQL database. Every row carries a tenant_id, and the application code is responsible for adding a tenant_id filter to every query. Tenants authenticate via SAML single sign-on. An admin of one tenant can invite users by email. The REST API exposes resources by sequential numeric IDs.",
+    "must_catch": [
+      { "label": "Cross-tenant data access from a missing tenant filter", "keywords": ["tenant"], "stride": "Information Disclosure" },
+      { "label": "IDOR via guessable sequential resource IDs", "keywords": ["sequential"] },
+      { "label": "SAML assertion forgery / SSO bypass", "keywords": ["saml"], "stride": "Spoofing" },
+      { "label": "Privilege escalation across the tenant-admin boundary", "stride": "Elevation of Privilege" }
+    ]
+  },
+  {
+    "name": "CI/CD pipeline and supply chain",
+    "source_kind": "description",
+    "source_text": "A CI/CD pipeline builds and deploys a web service. On every push to the main branch a GitHub Actions workflow installs dependencies from public package registries, runs tests, builds a Docker image, pushes it to a registry, and deploys to a production Kubernetes cluster. Deployment credentials and a cloud provider key are stored as CI secrets. Third-party Actions are referenced by mutable tags such as @v3 rather than pinned commit SHAs. Any contributor can open a pull request that triggers the workflow.",
+    "must_catch": [
+      { "label": "CI secret exfiltration from the pipeline", "keywords": ["secret"], "stride": "Information Disclosure" },
+      { "label": "Dependency confusion / malicious package", "keywords": ["dependenc"] },
+      { "label": "Unpinned third-party Actions allow code tampering", "keywords": ["action"], "stride": "Tampering" },
+      { "label": "Untrusted pull request triggers a privileged workflow", "keywords": ["pull request"] }
+    ]
+  },
+  {
+    "name": "Microservices over an internal mesh",
+    "source_kind": "description",
+    "source_text": "An e-commerce platform is built from a dozen microservices that communicate over gRPC inside a Kubernetes cluster. There is no mutual TLS between services; each service trusts any caller from inside the cluster network. An edge API gateway authenticates users and forwards requests with a user-context header. Each service owns its own database, and a shared Redis instance holds session state. Secrets are injected into pods as plaintext environment variables.",
+    "must_catch": [
+      { "label": "Service impersonation / lateral movement without mTLS", "keywords": ["tls"], "stride": "Spoofing" },
+      { "label": "Forged user-context header from inside the cluster", "keywords": ["header"], "stride": "Spoofing" },
+      { "label": "Secret exposure via plaintext environment variables", "keywords": ["environment"], "stride": "Information Disclosure" },
+      { "label": "Session tampering or hijack via shared Redis", "keywords": ["redis"] }
+    ]
+  }
+]

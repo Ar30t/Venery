@@ -1,0 +1,12 @@
+# prod overlay — STUB (env not live yet). Fill host/namespace/tag when provisioned.
+ingress:
+  host: venery.example.com
+  tlsSecret: penthound-web-tls-prod
+
+# nodeSelector: pin to the prod node group when it exists.
+# nodeSelector:
+#   eks.amazonaws.com/nodegroup: prod-venery
+
+# The cluster-scoped PriorityClass is owned by dev — do NOT recreate.
+priorityClass:
+  create: false

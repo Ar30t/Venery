@@ -1,0 +1,1679 @@
+/* Lymer module — threat register UI. Reuses shared tokens from index.css. */
+
+.ly-badge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.5rem;
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  background: rgba(var(--ink-rgb), 0.12);
+  border: 1px solid rgba(var(--ink-rgb), 0.35);
+}
+
+.ly-form {
+  max-width: 760px;
+  /* Centered focal card (when not in the split hero — e.g. editing an existing
+     model). In the hero, the grid column constrains it instead. */
+  margin-inline: auto;
+}
+
+/* ── Empty-state split hero — fills wide screens with a value panel + form ── */
+.ly-startup--hero {
+  display: grid;
+  margin-bottom: 1.25rem;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 600px);
+  gap: 2.5rem;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .ly-startup--hero { grid-template-columns: 1fr; gap: 1.5rem; }
+}
+.ly-hero__intro { padding-top: 0.5rem; }
+.ly-hero__title {
+  font-size: clamp(1.7rem, 2.6vw, 2.6rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.85rem;
+  text-wrap: balance;
+}
+.ly-hero__sub {
+  color: var(--muted);
+  font-size: 1.02rem;
+  line-height: 1.6;
+  max-width: 48ch;
+  margin: 0 0 1.6rem;
+}
+.ly-hero__stride {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 1.25rem;
+  max-width: 440px;
+}
+.ly-hero__stride li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.ly-hero__stride span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 27px;
+  height: 27px;
+  border-radius: var(--radius-sm);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-strong);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.ly-form input[type="file"] {
+  padding: 0.5rem;
+  cursor: pointer;
+}
+
+.ly-form textarea {
+  resize: vertical;
+  line-height: 1.5;
+  font-family: inherit;
+}
+
+.ly-hint {
+  display: block;
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.ly-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  width: auto;
+}
+
+.ly-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Stable footprint across source switches so the form doesn't snap-resize;
+   the keyed wrapper re-fades its fields on each switch (intentional, not jumpy). */
+.ly-form__fields {
+  min-height: 230px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ly-form__fields {
+    animation: ly-fields-in 0.24s var(--ease-out-expo) both;
+  }
+  @keyframes ly-fields-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+  }
+}
+
+.ly-form__actions {
+  margin-top: 1.25rem;
+}
+/* Strong, focal primary CTA for the start form. */
+.ly-form__actions .btn {
+  width: 100%;
+  padding-block: 0.72rem;
+  font-size: 0.95rem;
+}
+
+/* ---- Loading / progress affordance ---- */
+/* The submit button's text is forced transparent by .btn--loading, so the
+   mode-specific progress copy lives here instead, alongside a result skeleton
+   so the slow GitHub path visibly feels alive. */
+.ly-progress {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1.25rem 1.35rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ly-progress__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.ly-progress__spinner {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-top: 0.15rem;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--accent-rgb), 0.25);
+  border-top-color: var(--accent);
+  animation: ly-spin 0.7s linear infinite;
+}
+
+.ly-progress__label {
+  margin: 0;
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+  color: var(--accent-strong);
+}
+
+.ly-progress__detail {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.ly-progress__headtext { flex: 1; min-width: 0; }
+.ly-progress__elapsed {
+  flex-shrink: 0;
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ly-progress__stop {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+/* ── Live stage tracker (what's done / in progress / left) ── */
+.ly-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.ly-stage {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.1rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.ly-stage__marker {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--border);
+  background: var(--glass);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+.ly-stage--done .ly-stage__marker {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.18);
+}
+.ly-stage--active .ly-stage__marker {
+  border-color: rgba(var(--accent-rgb), 0.3);
+  border-top-color: var(--accent);
+  animation: ly-spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ly-stage--active .ly-stage__marker {
+    animation: none;
+    border-color: var(--accent);
+  }
+}
+.ly-stage__label { flex: 1; min-width: 0; }
+.ly-stage--done .ly-stage__label { color: var(--text); }
+.ly-stage--active .ly-stage__label { color: var(--text); font-weight: 600; }
+.ly-stage__state {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-dim);
+}
+.ly-stage--active .ly-stage__state { color: var(--accent-strong); }
+
+.ly-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.ly-skeleton__stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+}
+
+.ly-skeleton__stats span {
+  height: 56px;
+  border-radius: var(--radius-sm);
+}
+
+.ly-skeleton__block {
+  height: 120px;
+  border-radius: var(--radius-sm);
+}
+
+.ly-skeleton__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ly-skeleton__rows span {
+  height: 38px;
+  border-radius: var(--radius-sm);
+}
+
+.ly-skeleton span,
+.ly-skeleton .ly-skeleton__block {
+  background: linear-gradient(
+    100deg,
+    rgba(var(--ink-rgb), 0.03) 30%,
+    rgba(var(--accent-rgb), 0.1) 50%,
+    rgba(var(--ink-rgb), 0.03) 70%
+  );
+  background-size: 200% 100%;
+  animation: ly-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ly-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ly-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (max-width: 800px) {
+  .ly-skeleton__stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Respect reduced-motion: drop the spin/shimmer, keep a static affordance. */
+@media (prefers-reduced-motion: reduce) {
+  .ly-progress__spinner {
+    animation: none;
+  }
+  .ly-skeleton span,
+  .ly-skeleton .ly-skeleton__block {
+    animation: none;
+    background: rgba(var(--accent-rgb), 0.07);
+  }
+}
+
+.ly-result {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ly-summary__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.ly-summary h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.ly-export {
+  flex-shrink: 0;
+  width: auto;
+}
+
+.ly-summary__text {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* ---- Posture header (replaces equal-weight count tiles) ---- */
+.ly-posture {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.4fr) 1fr;
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.ly-posture__risk {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: var(--radius);
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  width: auto;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.ly-posture__risk:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ly-posture__risk:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.ly-posture__risk-value {
+  font-size: 2.1rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  line-height: 1;
+  color: var(--accent);
+}
+
+.ly-posture__risk--off .ly-posture__risk-value {
+  color: var(--accent-strong);
+}
+
+.ly-posture__risk-label {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.ly-posture__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+}
+
+.ly-posture__verdict {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ly-posture__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--sev-medium);
+}
+
+.ly-posture__verdict--critical .ly-posture__dot {
+  background: var(--sev-critical);
+}
+.ly-posture__verdict--high .ly-posture__dot {
+  background: var(--sev-high);
+}
+.ly-posture__verdict--medium .ly-posture__dot {
+  background: var(--sev-medium);
+}
+.ly-posture__verdict--low .ly-posture__dot {
+  background: var(--sev-low);
+}
+
+.ly-distbar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ly-distbar__seg {
+  background: var(--sev-fill);
+  min-width: 6px;
+  border-radius: 2px;
+}
+
+
+.ly-posture__arch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ly-posture__arch strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 640px) {
+  .ly-posture {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ly-boundaries .page-card__title {
+  margin-bottom: 0.75rem;
+}
+
+/* ---- System map (trust-boundary graph) ---- */
+.ly-map__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.ly-map__legend {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.ly-map__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ly-map__swatch {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--border-strong);
+}
+
+.ly-map__swatch--cross {
+  border-top: 2px solid var(--accent);
+}
+
+.ly-graph {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.ly-graph__zone {
+  fill: rgba(var(--accent-rgb), 0.04);
+  stroke: rgba(var(--accent-rgb), 0.28);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.ly-graph__zone-label {
+  fill: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-family: var(--font-display);
+}
+
+.ly-graph__node-g {
+  cursor: default;
+}
+
+.ly-graph__node {
+  fill: var(--surface-2);
+  stroke: var(--hairline);
+  stroke-width: 1;
+  transition: stroke 0.15s ease, fill 0.15s ease;
+}
+
+/* Hover/focus highlight so nodes feel inspectable; focus is keyboard-reachable
+   and the <title> reveals the full (untruncated) name without a mouse. */
+.ly-graph__node-g:hover .ly-graph__node,
+.ly-graph__node-g:focus .ly-graph__node,
+.ly-graph__node-g:focus-visible .ly-graph__node {
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: rgba(var(--accent-rgb), 0.1);
+}
+
+.ly-graph__node-g:focus {
+  outline: none;
+}
+
+.ly-graph__node-g:focus-visible {
+  outline: none;
+}
+
+.ly-graph__node-name {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-body);
+}
+
+.ly-graph__node-kind {
+  fill: var(--muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-family: var(--font-body);
+}
+
+.ly-graph__edge {
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.ly-graph__edge--cross {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.ly-graph__arrow-x {
+  fill: var(--accent);
+}
+
+.ly-graph__arrow-m {
+  fill: var(--border-strong);
+}
+
+/* Boundary descriptions now nest under the System map as a collapsible legend
+   so the threat register surfaces higher. */
+.ly-boundary-detail {
+  margin-top: 0.95rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.85rem;
+}
+
+.ly-boundary-detail > summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  list-style: none;
+  width: auto;
+}
+
+.ly-boundary-detail > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ly-boundary-detail > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.45rem;
+  color: var(--accent);
+  transition: transform 0.15s ease;
+}
+
+.ly-boundary-detail[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.ly-boundary-detail > summary:hover {
+  color: var(--text);
+}
+
+.ly-boundary-list {
+  margin: 0.7rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.ly-boundary-list span {
+  color: var(--muted);
+}
+
+/* ---- Register search + STRIDE + testable filters ---- */
+.ly-register-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.ly-search {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ly-stride-pills {
+  flex-wrap: wrap;
+}
+
+.ly-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ly-toggle input {
+  width: auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ly-register-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 0.7rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ly-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.ly-empty .btn {
+  width: auto;
+}
+
+.ly-bulk-cta {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius);
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+}
+
+.ly-bulk-cta__hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Threat register */
+.ly-threats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ly-threat {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--glass);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.ly-threat--open,
+.ly-threat:hover {
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+.ly-threat__head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.85rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text);
+}
+
+.ly-threat__head:hover {
+  background: rgba(var(--accent-rgb), 0.05);
+}
+
+.ly-threat__title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.ly-threat__stride {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: rgba(var(--ink-rgb), 0.1);
+  border: 1px solid rgba(var(--ink-rgb), 0.25);
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+
+.ly-threat__component {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ly-threat__chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.ly-threat__detail {
+  padding: 0.25rem 0.95rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.ly-threat__detail p {
+  margin: 0.75rem 0 0;
+  /* Cap line length on wide monitors (.main now grows to min(1760px, 94vw)). */
+  max-width: 78ch;
+}
+
+.ly-threat__scenario span {
+  display: inline-block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 0.4rem;
+}
+
+.ly-threat__meta {
+  display: flex;
+  gap: 1.25rem;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ly-threat__meta strong {
+  color: var(--text);
+  text-transform: capitalize;
+}
+
+.ly-threat__detail h4 {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.ly-mitigations {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.ly-penthound-cta {
+  display: inline-block;
+  margin-top: 1rem;
+  text-decoration: none;
+}
+
+/* The register can get tall on small screens — wrap meta gracefully. */
+@media (max-width: 640px) {
+  .ly-threat__head {
+    flex-wrap: wrap;
+  }
+
+  .ly-threat__component {
+    max-width: 100%;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   Module-scoped overrides. This CSS imports after App.css, so these win the
+   cascade without editing the shared file.
+   ---------------------------------------------------------------------------- */
+
+/* The shared .stat-card / .filter-pill hovers hardcode root crimson, which is
+   off-brand on this cyan surface — retint them to the active accent. */
+.ly-scope .stat-card:hover {
+  border-color: rgba(var(--accent-rgb), 0.3);
+}
+
+.ly-scope .filter-pill:hover {
+  color: var(--text);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+/* Keyboard focus ring for every custom interactive element in the module —
+   App.css only styles input/select/textarea focus, leaving these invisible. */
+.ly-scope .ly-method:focus-visible,
+.ly-scope .filter-pill:focus-visible,
+.ly-scope .ly-link:focus-visible,
+.ly-scope .ly-threat__head:focus-visible,
+.ly-scope .btn:focus-visible,
+.ly-scope .btn-secondary:focus-visible,
+.ly-scope .ly-toggle input:focus-visible,
+.ly-scope .ly-boundary-detail > summary:focus-visible,
+.ly-scope .ly-posture__risk:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px rgba(var(--accent-rgb), 0.55);
+  border-radius: var(--radius-sm);
+}
+
+/* Larger hit area on the small pill controls (was well under guideline). */
+.ly-scope .filter-pill {
+  min-height: 32px;
+}
+
+/* Critical pill was red-on-red and the least legible — lift the text and add a
+   hairline border so it reads as the most severe, not the least. */
+.ly-scope .finding-severity-pill.severity-critical {
+  color: var(--sev-critical);
+  background: var(--sev-critical-bg);
+  border: 1px solid rgba(var(--sev-critical-rgb), 0.4);
+}
+
+/* ── Motion & material polish (additive) ── */
+.ly-threat {
+  transition: border-color var(--motion-normal) var(--ease-out-expo),
+              box-shadow var(--motion-normal) var(--ease-out-expo);
+}
+.ly-threat:hover { box-shadow: var(--shadow-sm); }
+.ly-distbar__seg { transition: filter var(--motion-normal) var(--ease-out-expo); }
+.ly-distbar__seg:hover { filter: brightness(1.15); }
+/* Threat detail is conditionally mounted on expand — animate it IN on open
+   (collapse unmounts instantly; gated so reduced-motion users get no motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .ly-threat__detail { animation: ly-detail-in var(--motion-normal) var(--ease-out-expo) both; }
+  @keyframes ly-detail-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: none; }
+  }
+}
+
+/* ── Workspace (2-column results) ─────────────────────────────────────
+   Posture + system map sit in a reference aside; the threat register is the
+   main scrollable column. Stacks to one column on narrower viewports. */
+.ly-workspace__grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 460px) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.ly-workspace__aside {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.ly-workspace__main { min-width: 0; }
+@media (max-width: 1024px) {
+  .ly-workspace__grid { grid-template-columns: 1fr; }
+}
+
+/* Collapsed input bar — shown once a model exists (workspace view). */
+.ly-collapsed-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.ly-collapsed-bar__icon { color: var(--accent); font-weight: 700; }
+.ly-collapsed-bar__label { color: var(--muted); }
+.ly-collapsed-bar__label strong { color: var(--text); font-weight: 600; }
+.ly-collapsed-bar__new { margin-left: auto; }
+
+/* ── Recent & saved models (reattach to running jobs, reopen persisted ones) ── */
+.ly-recent {
+  margin-bottom: 1.4rem;
+  padding: 1.1rem 1.2rem 1.2rem;
+}
+.ly-recent__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+.ly-recent__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--text);
+}
+.ly-recent__empty {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.ly-recent__group { margin-top: 0.85rem; }
+.ly-recent__grouptitle {
+  margin: 0 0 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-dim);
+}
+.ly-recent__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.ly-recent__open {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--ease-out-expo),
+    background var(--motion-fast) var(--ease-out-expo);
+}
+.ly-recent__open:hover:not(:disabled) {
+  border-color: var(--hairline-accent);
+  background: var(--surface);
+}
+.ly-recent__open:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.ly-recent__dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.ly-recent__dot--queued {
+  background: var(--sev-medium);
+}
+.ly-recent__dot--running {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+  animation: ly-recent-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ly-recent-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.ly-recent__name {
+  font-weight: 600;
+  max-width: 42%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ly-recent__meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ly-recent__cta {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ly-recent__dot--running {
+    animation: none;
+  }
+}
+@media (max-width: 560px) {
+  .ly-recent__open {
+    flex-wrap: wrap;
+  }
+  .ly-recent__name {
+    max-width: 100%;
+  }
+}
+
+/* ── Source method selector (modern guided "choose your input" cards) ── */
+.ly-form__lead {
+  margin: 0 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ly-methods {
+  display: grid;
+  /* Exactly four sources → a stable 2×2 (was auto-fit, which wrapped to an
+     uneven 2/3 columns in the narrower hero form column). */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1.4rem;
+}
+@media (max-width: 480px) {
+  .ly-methods { grid-template-columns: 1fr; }
+}
+.ly-method {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  align-items: flex-start;
+  text-align: left;
+  width: auto;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--glass);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color var(--motion-normal) var(--ease-out-expo),
+              background var(--motion-normal) var(--ease-out-expo),
+              transform var(--motion-normal) var(--ease-out-expo),
+              box-shadow var(--motion-normal) var(--ease-out-expo);
+}
+.ly-method:hover:not(:disabled) {
+  border-color: var(--hairline-accent);
+}
+.ly-method--active {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+}
+.ly-method__label { font-weight: 600; font-size: 0.9rem; color: var(--text); }
+.ly-method--active .ly-method__label { color: var(--accent-strong); }
+.ly-method__desc { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
+.ly-method:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Check badge appears only on the active method. */
+.ly-method__check {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.6rem;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 0.62rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity var(--motion-fast) var(--ease-out-expo),
+              transform var(--motion-fast) var(--ease-out-expo);
+}
+.ly-method--active .ly-method__check { opacity: 1; transform: scale(1); }
+
+/* App-icon-style tinted square per method card. */
+.ly-method__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  margin-bottom: 0.55rem;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-strong);
+  transition: background var(--motion-normal) var(--ease-out-expo),
+              transform var(--motion-normal) var(--ease-out-expo);
+}
+.ly-method--active .ly-method__icon { background: rgba(var(--accent-rgb), 0.2); }
+
+/* One-tap example prompt chips (Describe tab). */
+.ly-examples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+.ly-examples__label {
+  font-size: 0.68rem;
+  color: var(--muted-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.ly-chip {
+  width: auto;
+  padding: 0.32rem 0.72rem;
+  font-size: 0.78rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out-expo),
+              color var(--motion-fast) var(--ease-out-expo),
+              background var(--motion-fast) var(--ease-out-expo),
+              transform var(--motion-fast) var(--ease-out-expo);
+}
+.ly-chip:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--hairline-accent);
+  background: rgba(var(--accent-rgb), 0.07);
+}
+.ly-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── STRIDE coverage matrix (Phase 2) ── */
+.ly-coverage__badges { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.ly-coverage__ungrounded {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  background: var(--glass);
+  border: 1px solid var(--hairline);
+  cursor: help;
+}
+.ly-coverage__gaps {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-xs);
+  color: var(--sev-high);
+  background: var(--sev-high-bg);
+}
+.ly-coverage__gaps--clear {
+  color: var(--accent-strong);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+.ly-cov-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.6rem;
+  table-layout: fixed;
+}
+.ly-cov-table th,
+.ly-cov-table td {
+  text-align: center;
+  padding: 0.28rem 0.1rem;
+  font-size: 0.78rem;
+}
+.ly-cov-table thead th {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  border-bottom: 1px solid var(--hairline);
+}
+.ly-cov-table__corner { width: 38%; }
+.ly-cov-table__rowhead {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 0; /* let ellipsis engage within the fixed layout */
+}
+.ly-cov-cell { color: var(--muted-dim); cursor: default; }
+.ly-cov-cell--enumerated { color: var(--accent); }
+.ly-cov-cell--gap { color: var(--sev-high); font-weight: 700; }
+.ly-cov-cell--not_applicable { color: var(--muted-dim); opacity: 0.6; }
+.ly-cov-legend {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.ly-cov-legend > span { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+/* Export action buttons in the summary header (Markdown / SARIF / CSV). */
+.ly-summary__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+/* ── Attack paths / kill-chains (Phase 5) ── */
+.ly-paths { margin-bottom: 1rem; }
+.ly-paths__lead { margin: 0.25rem 0 0.9rem; color: var(--muted); font-size: 0.86rem; }
+.ly-paths__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.ly-path {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--glass);
+}
+.ly-path__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+.ly-path__name { font-weight: 600; color: var(--text); }
+.ly-path__objective { font-size: 0.82rem; color: var(--muted); }
+.ly-path__objective::before { content: "→ "; color: var(--accent); }
+.ly-path__steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.ly-path__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font-size: 0.82rem;
+}
+.ly-path__step-title { color: var(--text); }
+.ly-path__arrow { color: var(--accent); font-weight: 700; }
+
+/* ── Re-model diff (Phase 4): "Changes since last model" ── */
+.ly-diff { margin-bottom: 1rem; }
+.ly-diff__summary { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+.ly-diff__stat {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.12rem 0.55rem;
+  border-radius: var(--radius-xs);
+}
+.ly-diff__stat--added { color: var(--accent-strong); background: rgba(var(--accent-rgb), 0.12); }
+.ly-diff__stat--changed { color: var(--sev-high); background: var(--sev-high-bg); }
+.ly-diff__stat--removed { color: var(--muted); background: var(--glass); border: 1px solid var(--hairline); }
+.ly-diff__list {
+  list-style: none;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.ly-diff__list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+}
+.ly-diff__tag {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  width: 2.4rem;
+  text-align: center;
+  padding: 0.1rem 0;
+  border-radius: var(--radius-xs);
+}
+.ly-diff__tag--added { color: var(--accent-strong); background: rgba(var(--accent-rgb), 0.14); }
+.ly-diff__tag--up { color: var(--sev-high); background: var(--sev-high-bg); }
+.ly-diff__tag--down { color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
+.ly-diff__tag--removed { color: var(--muted); background: var(--glass); }
+.ly-diff__title { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-diff__title--muted { color: var(--muted); text-decoration: line-through; }
+.ly-diff__sev { flex-shrink: 0; font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+
+/* ── Standards tags (Phase 3): CWE / CAPEC / ATT&CK / OWASP chips ── */
+.ly-threat__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.7rem 0 0;
+}
+.ly-tag {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color var(--motion-fast) var(--ease-out-expo),
+              color var(--motion-fast) var(--ease-out-expo),
+              background var(--motion-fast) var(--ease-out-expo);
+}
+a.ly-tag:hover {
+  color: var(--accent-strong);
+  border-color: var(--hairline-accent);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+/* ── Scope & assumptions (Phase 2) ── */
+.ly-scope-card__h {
+  margin: 0.8rem 0 0.35rem;
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-dim);
+}
+.ly-scope-card__h:first-of-type { margin-top: 0.4rem; }
+.ly-scope-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.84rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+.ly-scope-list--muted { color: var(--muted); }
+
+/* ── DefectDojo integration (header chip + right slide-over drawer) ───────── */
+/* The header chip is pinned top-right by the global .page-header flex layout. */
+/* Trigger chip */
+.ly-dd-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.65rem 0.4rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--ease-out-expo),
+    background var(--motion-fast) var(--ease-out-expo);
+}
+.ly-dd-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+.ly-dd-chip__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: var(--radius-sm);
+  font: 700 0.68rem/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.ly-dd-chip__label { font-size: 0.85rem; font-weight: 600; }
+
+/* Status pill — shared by the chip and the drawer header */
+.ly-dd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0.16rem 0.5rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ly-dd-status--ok {
+  color: var(--accent);
+  border-color: var(--hairline-accent);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.ly-dd-status--warn { color: var(--sev-medium); border-color: rgba(var(--sev-medium-rgb), 0.35); }
+.ly-dd-status--off { color: var(--muted-dim); }
+.ly-dd__dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; }
+
+/* Overlay + scrim + drawer */
+.ly-dd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200; /* above the command palette (1000) + route-progress bar (1100) */
+  display: flex;
+  justify-content: flex-end;
+}
+.ly-dd-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: var(--scrim);
+  animation: ly-dd-fade var(--motion-fast) var(--ease-out-expo);
+}
+.ly-dd-drawer {
+  position: relative;
+  z-index: 1;
+  width: min(400px, 92vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  animation: ly-dd-slide var(--motion-normal) var(--ease-out-expo);
+}
+@keyframes ly-dd-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ly-dd-slide {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+.ly-dd-drawer__head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 1rem 1.15rem;
+  border-bottom: 1px solid var(--hairline);
+}
+.ly-dd-drawer__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  margin-right: auto;
+}
+.ly-dd-drawer__title { margin: 0; font: 600 1rem/1.2 var(--font-display); }
+.ly-dd-drawer__sub { margin: 0; font-size: 0.78rem; color: var(--muted); }
+.ly-dd-drawer__close {
+  flex: 0 0 auto;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+.ly-dd-drawer__close:hover { color: var(--text); border-color: var(--border-strong); }
+.ly-dd-drawer__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.ly-dd-drawer__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.7rem;
+  padding: 0.9rem 1.15rem;
+  border-top: 1px solid var(--hairline);
+}
+.ly-dd-drawer__foot .ly-dd__saved { margin-right: auto; }
+
+/* Shared body content */
+.ly-dd__notice {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.83rem;
+  color: var(--text);
+  background: var(--sev-medium-bg);
+  border: 1px solid rgba(var(--sev-medium-rgb), 0.28);
+  border-radius: var(--radius-sm);
+}
+.ly-dd__notice-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--sev-medium);
+}
+.ly-dd__toggles { display: flex; flex-direction: column; gap: 0.7rem; }
+.ly-dd__toggles--sub {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--hairline);
+}
+.ly-dd__fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  transition: opacity var(--motion-normal) var(--ease-out-expo);
+}
+.ly-dd__fields--disabled { opacity: 0.5; }
+/* Dim the disabled fieldset once via the group opacity above — reset the per-control
+   :disabled dim/grayscale so the fields (and their labels) don't double-fade to ~0.22. */
+.ly-dd__fields:disabled input,
+.ly-dd__fields:disabled select {
+  opacity: 1;
+  filter: none;
+}
+.ly-dd__field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+}
+/* Match input + select padding so paired fields in a row render at the same height. */
+.ly-dd-drawer .form-group input,
+.ly-dd-drawer .form-group select {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+}
+.ly-dd-drawer .form-group select {
+  padding-right: 1.9rem;
+}
+.ly-dd__saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.ly-dd__pushmsg { font-size: 0.78rem; font-weight: 500; align-self: center; }
+.ly-dd__pushmsg--ok { color: var(--accent); }
+.ly-dd__pushmsg--err { color: var(--sev-high); }
+.ly-dd__force {
+  align-self: center;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .ly-dd__field-row { grid-template-columns: 1fr; }
+  .ly-dd-chip__label { display: none; }
+}

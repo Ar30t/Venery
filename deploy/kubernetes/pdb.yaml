@@ -1,0 +1,16 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: penthound-web
+spec:
+  # Single replica running in-process scans. minAvailable: 1 makes the eviction API
+  # refuse voluntary disruptions (node drains, cluster-autoscaler scale-down, managed
+  # node-group rollouts) so an automated action can't kill a running scan. Trade-off:
+  # planned node maintenance on this pod's node will BLOCK until an operator deletes
+  # the pod manually (accepting scan loss) — that's intentional; a scan is worth more
+  # than an automatic drain. Does NOT protect against involuntary disruption (node
+  # hardware failure, kernel panic) — nothing can.
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: penthound-web

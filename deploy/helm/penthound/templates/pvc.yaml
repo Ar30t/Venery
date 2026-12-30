@@ -1,0 +1,21 @@
+{{- if not .Values.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.persistence.claimName }}
+  labels:
+    {{- include "penthound.commonLabels" . | nindent 4 }}
+    app.kubernetes.io/component: penthound-web
+  annotations:
+    # The sole copy of the app data lives here — never let `helm uninstall` delete it.
+    helm.sh/resource-policy: keep
+spec:
+  # EFS is regional + ReadWriteMany, so the pod can mount from any AZ. Single writer
+  # only: keep replicaCount=1 (SQLite over NFS corrupts with concurrent writers).
+  storageClassName: {{ .Values.persistence.storageClass }}
+  accessModes:
+    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}
+{{- end }}

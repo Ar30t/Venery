@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "penthound-connector.fullname" . }}
+  labels:
+    {{- include "penthound-connector.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "penthound-connector.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "penthound-connector.selectorLabels" . | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+        # WireGuard tunnel (userspace impl → no kernel-module dependency) + scoped NAT.
+        - name: wireguard
+          image: {{ .Values.image.wireguard }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              apk add --no-cache wireguard-tools iptables >/dev/null
+              sed "s|__PRIVKEY__|$(cat /secret/wg-private-key)|" /cfg/wg0.conf.tmpl > /etc/wireguard/wg0.conf
+              chmod 600 /etc/wireguard/wg0.conf
+              wg-quick up wg0    # kernel WireGuard (EKS AL2023 nodes); userspace pkg not in Alpine
+              wg show
+              exec sleep infinity
+          # Privileged: the connector forwards wg0->eth0, which needs a writable
+          # net.ipv4.ip_forward (/proc/sys is read-only for non-privileged pods).
+          securityContext:
+            runAsUser: 0
+            privileged: true
+          volumeMounts:
+            - { name: secret, mountPath: /secret, readOnly: true }
+            - { name: cfg, mountPath: /cfg, readOnly: true }
+            - { name: tun, mountPath: /dev/net/tun }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+        # Registrar: reports the WG pubkey + heartbeats to the control plane (over normal
+        # egress, not the tunnel). Shares the pod netns with the wireguard container.
+        - name: registrar
+          image: {{ .Values.image.registrar }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "/cfg/registrar.sh"]
+          volumeMounts:
+            - { name: secret, mountPath: /secret, readOnly: true }
+            - { name: cfg, mountPath: /cfg, readOnly: true }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: secret
+          secret:
+            secretName: {{ include "penthound-connector.secretName" . }}
+        - name: cfg
+          configMap:
+            name: {{ include "penthound-connector.fullname" . }}-cfg
+        - name: tun
+          hostPath: { path: /dev/net/tun, type: CharDevice }

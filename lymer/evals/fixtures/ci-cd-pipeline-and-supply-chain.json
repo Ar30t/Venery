@@ -1,0 +1,253 @@
+{
+  "name": "CI/CD pipeline and supply chain",
+  "summary": "A GitHub Actions CI/CD pipeline builds and deploys a web service to a production Kubernetes cluster. Main risks include secrets exfiltration via pull requests, supply chain attacks through mutable third-party actions and public dependencies, and potential production compromise.",
+  "components": [
+    {
+      "name": "GitHub Repository",
+      "kind": "store",
+      "description": "",
+      "zone": "Source Repository"
+    },
+    {
+      "name": "CI Runner",
+      "kind": "process",
+      "description": "",
+      "zone": "CI/CD Pipeline"
+    },
+    {
+      "name": "CI Secrets",
+      "kind": "store",
+      "description": "",
+      "zone": "CI/CD Pipeline"
+    },
+    {
+      "name": "Public Package Registries",
+      "kind": "entity",
+      "description": "",
+      "zone": "Public Internet"
+    },
+    {
+      "name": "Docker Registry",
+      "kind": "store",
+      "description": "",
+      "zone": "Container Registry"
+    },
+    {
+      "name": "Production Kubernetes Cluster",
+      "kind": "process",
+      "description": "",
+      "zone": "Production Environment"
+    },
+    {
+      "name": "Cloud Provider API",
+      "kind": "entity",
+      "description": "",
+      "zone": "Production Environment"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Source to CI",
+      "description": "Code flows from the source repository into the CI execution environment."
+    },
+    {
+      "name": "CI to Internet",
+      "description": "CI runner downloads dependencies from public registries."
+    },
+    {
+      "name": "CI to Registry",
+      "description": "CI runner pushes built images to the container registry."
+    },
+    {
+      "name": "CI to Production",
+      "description": "CI runner deploys to Kubernetes and interacts with cloud APIs using secrets."
+    }
+  ],
+  "data_flows": [
+    {
+      "source": "GitHub Repository",
+      "target": "CI Runner",
+      "label": "source code checkout"
+    },
+    {
+      "source": "CI Runner",
+      "target": "Public Package Registries",
+      "label": "dependency downloads"
+    },
+    {
+      "source": "CI Runner",
+      "target": "Docker Registry",
+      "label": "push Docker image"
+    },
+    {
+      "source": "CI Runner",
+      "target": "Production Kubernetes Cluster",
+      "label": "deploy application"
+    },
+    {
+      "source": "CI Runner",
+      "target": "Cloud Provider API",
+      "label": "cloud resource management (using key)"
+    },
+    {
+      "source": "CI Secrets",
+      "target": "CI Runner",
+      "label": "secrets injection"
+    }
+  ],
+  "threats": [
+    {
+      "stable_id": "de2653cd1418687f",
+      "title": "Secrets Exfiltration via Pull Request Workflow",
+      "component": "CI Secrets",
+      "stride": "Information Disclosure",
+      "description": "An attacker opens a pull request that triggers the CI workflow, which has access to secrets. The attacker's code can read and exfiltrate these secrets to an external server.",
+      "attack_scenario": "Attacker forks the repository, adds a malicious step in the workflow file or in the code that sends environment variables (containing secrets) to a remote server, and opens a PR. The workflow runs on the PR event and leaks secrets.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "critical",
+      "mitigations": [
+        "Restrict workflow runs on pull_request events to not have access to secrets, or use pull_request_target with strict conditions.",
+        "Use environment protection rules and require approval for workflows from forks.",
+        "Never pass secrets to untrusted code; use separate workflows for PRs."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood high because it's trivial for any contributor to attempt; impact critical because secrets grant production access."
+    },
+    {
+      "stable_id": "d0a57215dc8824fd",
+      "title": "Compromised Third-Party Action via Mutable Tag",
+      "component": "CI Runner",
+      "stride": "Spoofing",
+      "description": "An attacker compromises a third-party GitHub Action referenced by a mutable tag (e.g., @v3) and injects malicious code that executes in the CI pipeline with access to secrets and deployment credentials.",
+      "attack_scenario": "Attacker gains control of the repository behind a popular action, pushes malicious code to the tag, and the workflow automatically uses it on next run, exfiltrating secrets or deploying a backdoored image.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Pin all third-party actions to full commit SHA instead of mutable tags.",
+        "Use GitHub's verified actions or review action code.",
+        "Implement workflow approval for external contributions."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood medium because compromising a popular action is non-trivial but possible; impact high due to secrets access."
+    },
+    {
+      "stable_id": "c0d82c9073bf64f6",
+      "title": "Malicious Dependency Injection",
+      "component": "CI Runner",
+      "stride": "Tampering",
+      "description": "An attacker publishes a malicious package with a similar name to an internal dependency, or compromises a legitimate package, causing the CI build to download and execute malicious code.",
+      "attack_scenario": "Attacker uploads a package to a public registry with a name that matches an internal dependency, and the build system installs it instead of the intended one, leading to code execution during build.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Use a private package registry for internal dependencies.",
+        "Pin dependency versions and verify checksums.",
+        "Use software composition analysis (SCA) to detect anomalies."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood medium due to prevalence of such attacks; impact high as it leads to CI compromise."
+    },
+    {
+      "stable_id": "b643fe2e24a0cd81",
+      "title": "Malicious Image Deployment",
+      "component": "Production Kubernetes Cluster",
+      "stride": "Elevation of Privilege",
+      "description": "If an attacker gains code execution in the CI pipeline, they can use the deployment credentials to push a malicious Docker image and deploy it to the production cluster, gaining control of the production environment.",
+      "attack_scenario": "After compromising the CI runner, the attacker modifies the build process to include a backdoor in the Docker image, pushes it to the registry, and the deployment step deploys it to production, giving the attacker access to the live service.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement image signing and verify signatures before deployment.",
+        "Use manual approval gates for production deployments.",
+        "Separate build and deployment credentials with least privilege."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood medium as it requires CI compromise first; impact critical."
+    },
+    {
+      "stable_id": "613677d13d6ae6c2",
+      "title": "Docker Image Tampering in Registry",
+      "component": "Docker Registry",
+      "stride": "Tampering",
+      "description": "An attacker with access to the Docker registry could replace a legitimate image with a malicious one, which would then be deployed to production.",
+      "attack_scenario": "Attacker obtains registry credentials (e.g., from CI secrets) and pushes a malicious image with the same tag, overwriting the legitimate one. The next deployment pulls the compromised image.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Use immutable image tags or digests.",
+        "Enable registry access logging and alerts.",
+        "Use image signing and verify at deployment."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood low, impact high."
+    },
+    {
+      "stable_id": "101e59bdcb695467",
+      "title": "Kubernetes Cluster Spoofing",
+      "component": "Production Kubernetes Cluster",
+      "stride": "Spoofing",
+      "description": "If the CI pipeline does not verify the identity of the Kubernetes API server, an attacker could perform a man-in-the-middle attack to redirect deployments to a malicious cluster under their control.",
+      "attack_scenario": "Attacker compromises network between CI and production, or DNS, and presents a fake Kubernetes API that accepts the deployment, capturing secrets and deploying to attacker's infrastructure.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Use TLS with certificate validation for Kubernetes API connections.",
+        "Pin the Kubernetes API server certificate or use a trusted CA.",
+        "Use private networking for CI to cluster communication."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood low, impact high."
+    },
+    {
+      "stable_id": "8139a4ce8482365f",
+      "title": "CI Resource Exhaustion",
+      "component": "CI Runner",
+      "stride": "Denial of Service",
+      "description": "An attacker can open many pull requests or push many commits to trigger numerous workflow runs, exhausting CI resources and delaying or blocking legitimate builds.",
+      "attack_scenario": "Attacker creates a script to repeatedly open PRs with trivial changes, causing the CI system to queue and run jobs, potentially hitting usage limits and causing denial of service.",
+      "likelihood": "medium",
+      "impact": "low",
+      "severity": "low",
+      "llm_severity": "low",
+      "mitigations": [
+        "Implement rate limiting on CI triggers.",
+        "Require approval for CI runs from external contributors.",
+        "Use concurrency limits in workflow configuration."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood medium, impact low."
+    },
+    {
+      "stable_id": "a77aaf9edfa25d82",
+      "title": "Insufficient Deployment Logging",
+      "component": "CI Runner",
+      "stride": "Repudiation",
+      "description": "Without proper logging and integrity verification of deployments, a malicious insider or attacker could deny having performed a deployment or tampered with the release.",
+      "attack_scenario": "An attacker with access to CI credentials deploys a malicious image and later denies involvement because logs are insufficient or can be altered.",
+      "likelihood": "low",
+      "impact": "medium",
+      "severity": "low",
+      "llm_severity": "low",
+      "mitigations": [
+        "Enable immutable audit logs for all deployments.",
+        "Use signed commits and image signatures.",
+        "Integrate with a SIEM for monitoring."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood low, impact medium."
+    }
+  ],
+  "asset_id": null
+}

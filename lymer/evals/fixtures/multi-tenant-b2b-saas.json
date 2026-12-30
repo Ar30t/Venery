@@ -1,0 +1,275 @@
+{
+  "name": "Multi-tenant B2B SaaS",
+  "summary": "A B2B multi-tenant SaaS where all customers share one application and a single PostgreSQL database with tenant_id isolation enforced at the application layer. Tenants authenticate via SAML SSO, admins can invite users by email, and the REST API exposes resources using sequential numeric IDs. Key risks revolve around tenant isolation bypass (missing tenant_id filters, sequential ID enumeration), SAML misconfigurations, and cross-tenant abuse of invite features.",
+  "components": [
+    {
+      "name": "User Browser",
+      "kind": "entity",
+      "description": "",
+      "zone": "Internet"
+    },
+    {
+      "name": "Web Application",
+      "kind": "process",
+      "description": "",
+      "zone": "Application"
+    },
+    {
+      "name": "Database",
+      "kind": "store",
+      "description": "",
+      "zone": "Data"
+    },
+    {
+      "name": "SAML IdP",
+      "kind": "entity",
+      "description": "",
+      "zone": "Third Party"
+    },
+    {
+      "name": "Email Service",
+      "kind": "entity",
+      "description": "",
+      "zone": "Third Party"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Internet-Application Boundary",
+      "description": "HTTPS traffic from user browsers to the web application, traversing the public internet."
+    },
+    {
+      "name": "Application-Data Boundary",
+      "description": "Encrypted database queries from the application tier to the PostgreSQL database."
+    },
+    {
+      "name": "Application-ThirdParty Boundary",
+      "description": "Outbound calls to external SAML identity providers and email sending services."
+    }
+  ],
+  "data_flows": [
+    {
+      "source": "User Browser",
+      "target": "Web Application",
+      "label": "REST API calls, SAML login redirection, SAML assertion POST"
+    },
+    {
+      "source": "Web Application",
+      "target": "SAML IdP",
+      "label": "SAML AuthnRequest"
+    },
+    {
+      "source": "SAML IdP",
+      "target": "User Browser",
+      "label": "SAML Response (assertion)"
+    },
+    {
+      "source": "Web Application",
+      "target": "Database",
+      "label": "SQL queries"
+    },
+    {
+      "source": "Web Application",
+      "target": "Email Service",
+      "label": "Send invitation emails"
+    },
+    {
+      "source": "Web Application",
+      "target": "User Browser",
+      "label": "HTTP responses (HTML, JSON)"
+    }
+  ],
+  "threats": [
+    {
+      "stable_id": "1e6e5454be7d3cac",
+      "title": "Cross-tenant data access via sequential ID enumeration (IDOR)",
+      "component": "Web Application",
+      "stride": "Information Disclosure",
+      "description": "The REST API uses sequential numeric IDs for resources and lacks mandatory tenant_id authorization checks. An authenticated user can increment IDs to access resources belonging to other tenants.",
+      "attack_scenario": "Attacker from Tenant A retrieves /api/resource/100, then modifies the ID to 101 and gains access to a resource owned by Tenant B.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "critical",
+      "mitigations": [
+        "Enforce strict tenant_id filtering on every database query based on the authenticated user's tenant context, never trusting client-supplied IDs alone.",
+        "Use non-sequential, random UUIDs for resource identifiers as a secondary defense.",
+        "Implement centralized authorization middleware that checks tenant ownership on every request."
+      ],
+      "penthound_testable": true,
+      "rationale": "High likelihood (trivially exploitable if missing) and high impact (cross-tenant data breach) combine to critical severity."
+    },
+    {
+      "stable_id": "b0f7ab01d1eb8cde",
+      "title": "SQL injection leading to tenant isolation bypass",
+      "component": "Web Application",
+      "stride": "Tampering",
+      "description": "If user-supplied input is directly concatenated into SQL queries, an attacker can inject SQL to alter query logic, bypass tenant_id filters, and access other tenants' data.",
+      "attack_scenario": "Attacker inputs ' OR tenant_id=456 -- in a search field, causing the database to return records from tenant 456 instead of their own.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Use parameterized queries (prepared statements) for all database interactions.",
+        "Employ an ORM that abstracts query building and escaping.",
+        "Apply input validation and sanitization where dynamic queries are unavoidable."
+      ],
+      "penthound_testable": true,
+      "rationale": "Medium likelihood (common in legacy/unsafe code) and high impact (full multi-tenancy violation) result in high severity."
+    },
+    {
+      "stable_id": "a906c9c86aa66781",
+      "title": "User enumeration via sequential IDs",
+      "component": "Web Application",
+      "stride": "Information Disclosure",
+      "description": "Sequential numeric IDs in the REST API allow an attacker to enumerate valid users or resources, potentially revealing the existence of users across tenants when combined with differing error responses.",
+      "attack_scenario": "Attacker queries /api/users/1, 2, 3, … and observes 403 vs. 404 responses to map which IDs are valid and which belong to other tenants.",
+      "likelihood": "high",
+      "impact": "medium",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Use non‑sequential, opaque identifiers (e.g., UUIDs) for all externally exposed resources.",
+        "Return generic ‘not found’ or ‘forbidden’ responses regardless of resource existence to prevent information leakage."
+      ],
+      "penthound_testable": true,
+      "rationale": "High likelihood (easy to test) and medium impact (exposure of user base) lead to high severity."
+    },
+    {
+      "stable_id": "7d5b6c44648fc468",
+      "title": "Noisy neighbor Denial of Service",
+      "component": "Web Application",
+      "stride": "Denial of Service",
+      "description": "A single tenant consuming disproportionate resources (e.g., through excessive API calls or heavy queries) can degrade performance for all other tenants on the shared infrastructure.",
+      "attack_scenario": "Tenant A runs a script that floods a non‑rate‑limited, resource‑intensive endpoint, causing high database CPU and slow responses for Tenant B.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enforce per‑tenant rate limiting and resource quotas (CPU, memory, database connections).",
+        "Use asynchronous processing queues for heavy operations.",
+        "Configure database connection pooling limits on a per‑tenant basis.",
+        "Implement auto‑scaling and monitoring alerts."
+      ],
+      "penthound_testable": false,
+      "rationale": "Medium likelihood (accidental or malicious) and high impact (multi‑tenant outage) lead to high severity; testing requires controlled load that is hard to perform externally."
+    },
+    {
+      "stable_id": "b7b0d75ad60161d5",
+      "title": "Forged SAML assertion leading to unauthorized access",
+      "component": "Web Application",
+      "stride": "Spoofing",
+      "description": "Insufficient validation of SAML assertions (e.g., missing signature checks, accepting unsigned responses) allows an attacker to forge assertions and impersonate any user, including across tenants.",
+      "attack_scenario": "Attacker crafts a SAML response without a valid signature, sets the name identifier to a victim’s email, and posts it to the ACS endpoint, gaining an authenticated session.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "high",
+      "mitigations": [
+        "Cryptographically validate the SAML response signature using the trusted IdP certificate.",
+        "Verify Issuer, Audience, Recipient, NotBefore, and NotOnOrAfter constraints.",
+        "Reject assertions without a valid InResponseTo to prevent unsolicited responses.",
+        "Use a short assertion validity window (e.g., 1–2 minutes)."
+      ],
+      "penthound_testable": true,
+      "rationale": "Low likelihood (most SAML libraries handle validation) but high impact (account takeover) yields high severity."
+    },
+    {
+      "stable_id": "35f6938bd8488d2d",
+      "title": "Tenant misbinding in user invitation",
+      "component": "Web Application",
+      "stride": "Elevation of Privilege",
+      "description": "If the invite workflow accepts a tenant_id from the client, an admin can invite a user to a different tenant, leading to unauthorized cross-tenant access.",
+      "attack_scenario": "Admin of Tenant A modifies the invitation request body: email=user@example.com&tenant_id=TENANT_B_ID, causing the invited user to join Tenant B upon registration.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Derive the tenant_id from the authenticated admin’s session only; never trust client-supplied tenant identifiers.",
+        "Validate that the admin belongs to the tenant they are managing."
+      ],
+      "penthound_testable": true,
+      "rationale": "Medium likelihood (if the API accepts tenant_id) and medium impact (limited cross-tenant user onboarding) combine to medium severity."
+    },
+    {
+      "stable_id": "18164a1fd8de9b0c",
+      "title": "Stored Cross-Site Scripting (XSS)",
+      "component": "Web Application",
+      "stride": "Information Disclosure",
+      "description": "Unsanitized user input stored and reflected in the UI allows an attacker to inject malicious scripts that execute in the browser of other users, potentially stealing sessions or performing actions within the same tenant.",
+      "attack_scenario": "Attacker sets their profile name to `<script>fetch('/steal?cookie='+document.cookie)</script>`. When an admin views it, the script exfiltrates their session cookie.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Apply context‑aware output encoding (e.g., HTML entity encoding, JavaScript encoding).",
+        "Implement a Content Security Policy (CSP) that disallows inline scripts.",
+        "Sanitize HTML input using a battle‑tested library like DOMPurify."
+      ],
+      "penthound_testable": true,
+      "rationale": "Medium likelihood (common finding) and medium impact (session theft within tenant) result in medium severity."
+    },
+    {
+      "stable_id": "b3892139031e9857",
+      "title": "SAML Response replay attack",
+      "component": "Web Application",
+      "stride": "Spoofing",
+      "description": "An attacker intercepts a valid SAML response and replays it to the ACS endpoint before it expires, possibly gaining an unauthorized session if one‑time use is not enforced.",
+      "attack_scenario": "A man‑in‑the‑middle captures a SAML response during a legitimate login and replays it immediately to obtain the same user’s session.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "high",
+      "mitigations": [
+        "Validate the InResponseTo attribute and maintain a server‑side store of consumed assertion IDs.",
+        "Use a very short NotOnOrAfter window (1–2 minutes).",
+        "Consider using the ARTIFACT binding which requires an extra back‑channel step, making replay more difficult."
+      ],
+      "penthound_testable": false,
+      "rationale": "Low likelihood (requires network interception and precise timing) but high impact (account takeover) results in high severity; external active testing is complex and typically handled in design review."
+    },
+    {
+      "stable_id": "d110910d7dfddc86",
+      "title": "Email invite abuse leading to denial of email service",
+      "component": "Web Application",
+      "stride": "Denial of Service",
+      "description": "An attacker repeatedly triggers the invite endpoint to flood the email service, exhausting sending quotas or causing the sender’s domain to be blacklisted.",
+      "attack_scenario": "A malicious admin scripts rapid-fire invitation requests, generating thousands of emails and disrupting email delivery for legitimate users.",
+      "likelihood": "medium",
+      "impact": "low",
+      "severity": "low",
+      "llm_severity": "low",
+      "mitigations": [
+        "Implement per‑tenant and per‑IP rate limiting on the invite endpoint.",
+        "Add CAPTCHA challenges after repeated actions.",
+        "Monitor and alert on abnormal email sending volumes."
+      ],
+      "penthound_testable": true,
+      "rationale": "Medium likelihood (insider or compromised admin) and low impact (temporary email service degradation) give low severity."
+    },
+    {
+      "stable_id": "25a63cd03f76a59d",
+      "title": "Predictable invitation token allows unauthorized tenant join",
+      "component": "Web Application",
+      "stride": "Spoofing",
+      "description": "If invitation tokens are not cryptographically strong or are predictable, an attacker could guess or brute‑force token values to accept an invite meant for another user and gain unauthorized tenant access.",
+      "attack_scenario": "Attacker notices that invitation links contain a base64‑encoded incrementing number. They generate a link for the next ID and register as the invited user.",
+      "likelihood": "low",
+      "impact": "medium",
+      "severity": "low",
+      "llm_severity": "low",
+      "mitigations": [
+        "Generate tokens using a cryptographically secure random function with at least 128 bits of entropy.",
+        "Set a short expiration time on tokens (e.g., 24 hours).",
+        "Associate the token with the invited email address and validate it upon use."
+      ],
+      "penthound_testable": true,
+      "rationale": "Low likelihood (assuming good randomness) and medium impact (single‑user account takeover) combine to low severity."
+    }
+  ],
+  "asset_id": null
+}

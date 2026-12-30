@@ -1,0 +1,299 @@
+/* Venery Security: "Slate" theme. Neutral greys, one blue accent, flat surfaces.
+   Colours live only here. `data-mode` on <html> is resolved from the saved
+   preference or the OS setting (index.html before first paint, then shell/theme.ts). */
+:root {
+  color-scheme: light;
+
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --border: #d9dce1;
+  --border-strong: #b4bac5;
+  --text: #1b1f27;
+  --muted: #535b69;
+  --muted-dim: #656d7b;
+  /* Ink for faint overlays (hover rows, code chips): dark on light, light on dark. */
+  --ink-rgb: 27, 31, 39;
+  --field: #ffffff;
+  --scrim: rgba(20, 24, 32, 0.45);
+
+  --accent: #2457d6;
+  --accent-hover: #1c49b8;
+  --accent-strong: #1c49b8;
+  --accent-rgb: 36, 87, 214;
+  --on-accent: #ffffff;
+
+  /* Text colours pass 4.5:1 on the surface and on their own tint. */
+  --success: #17704a;
+  --success-rgb: 23, 112, 74;
+  --danger: #b3261e;
+  --danger-rgb: 179, 38, 30;
+  --warning: #7d5700;
+  --warning-rgb: 125, 87, 0;
+
+  --sev-critical: #ad1236;
+  --sev-critical-rgb: 173, 18, 54;
+  --sev-high: #a84300;
+  --sev-high-rgb: 168, 67, 0;
+  --sev-medium: #755500;
+  --sev-medium-rgb: 117, 85, 0;
+  --sev-low: #17704a;
+  --sev-low-rgb: 23, 112, 74;
+  --sev-info: #4a6080;
+  --sev-info-rgb: 74, 96, 128;
+  /* Bars and dots carry no text, so they can be brighter than the text shades. */
+  --sev-critical-fill: #cf1f49;
+  --sev-high-fill: #ee7420;
+  --sev-medium-fill: #e3b010;
+  --sev-low-fill: #2f9e6e;
+  --sev-info-fill: #8296b3;
+
+  --posture-a: #17804f;
+  --posture-b: #4d7c0f;
+  --posture-c: #946200;
+  --posture-d: #c2410c;
+  --posture-f: #b3261e;
+
+  --shadow-sm: 0 1px 2px rgba(20, 24, 32, 0.06);
+  --shadow-md: 0 4px 14px rgba(20, 24, 32, 0.1);
+  --shadow-lg: 0 16px 40px rgba(20, 24, 32, 0.18);
+}
+
+:root[data-mode="dark"] {
+  color-scheme: dark;
+
+  --bg: #16181d;
+  --surface: #1e2127;
+  --surface-2: #282c34;
+  --border: #333842;
+  --border-strong: #4d5462;
+  --text: #eceef2;
+  --muted: #a5acb9;
+  --muted-dim: #929aa8;
+  --ink-rgb: 255, 255, 255;
+  --field: #16181d;
+  --scrim: rgba(0, 0, 0, 0.6);
+
+  --accent: #7da0ff;
+  --accent-hover: #97b4ff;
+  --accent-strong: #a6beff;
+  --accent-rgb: 125, 160, 255;
+  --on-accent: #0b1230;
+
+  --success: #5fcf9b;
+  --success-rgb: 95, 207, 155;
+  --danger: #ff8a80;
+  --danger-rgb: 255, 138, 128;
+  --warning: #f0c35a;
+  --warning-rgb: 240, 195, 90;
+
+  --sev-critical: #ff7f95;
+  --sev-critical-rgb: 255, 127, 149;
+  --sev-high: #ff9d5c;
+  --sev-high-rgb: 255, 157, 92;
+  --sev-medium: #f0c74f;
+  --sev-medium-rgb: 240, 199, 79;
+  --sev-low: #7fd1ae;
+  --sev-low-rgb: 127, 209, 174;
+  --sev-info: #a9bdd8;
+  --sev-info-rgb: 169, 189, 216;
+  --sev-critical-fill: #f4617b;
+  --sev-high-fill: #f58b45;
+  --sev-medium-fill: #e8bd42;
+  --sev-low-fill: #5dbb93;
+  --sev-info-fill: #8fa5c4;
+
+  --posture-a: #5fcf9b;
+  --posture-b: #a9d65a;
+  --posture-c: #f0c35a;
+  --posture-d: #ff9d5c;
+  --posture-f: #ff8a80;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+/* Shared by both modes. */
+:root {
+  /* White label on solid red in both modes. */
+  --danger-solid: #b3261e;
+
+  --glass: rgba(var(--ink-rgb), 0.03);
+  --glass-strong: rgba(var(--ink-rgb), 0.05);
+  --hairline: var(--border);
+  --hairline-accent: rgba(var(--accent-rgb), 0.5);
+
+  --sev-critical-bg: rgba(var(--sev-critical-rgb), 0.1);
+  --sev-high-bg: rgba(var(--sev-high-rgb), 0.1);
+  --sev-medium-bg: rgba(var(--sev-medium-rgb), 0.1);
+  --sev-low-bg: rgba(var(--sev-low-rgb), 0.1);
+  --sev-info-bg: rgba(var(--sev-info-rgb), 0.1);
+
+  /* Enforcement / outcome axis (kept distinct from severity). */
+  --outcome-stopped: var(--success);
+  --outcome-leaked: var(--danger);
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-xs: 4px;
+  --radius-lg: 8px;
+
+  --font-display: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing scale (8pt-ish). */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --text-xs: 0.72rem;
+  --text-sm: 0.85rem;
+
+  --motion-fast: 90ms;
+  --motion-normal: 160ms;
+  --motion-slow: 320ms;
+  --motion-stagger: 45ms; /* per-child entrance offset */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Numeric utility — tabular, lining, slashed-zero for metrics / IDs / tables. */
+.numeric {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1;
+  font-variant-numeric: tabular-nums lining-nums slashed-zero;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  letter-spacing: -0.011em;
+  color: var(--text);
+  min-height: 100vh;
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color 0.18s ease;
+}
+
+a:hover {
+  color: var(--accent-strong);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-dim);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+::selection {
+  background: rgba(var(--accent-rgb), 0.3);
+  color: var(--text);
+}
+
+/* ── Global keyboard focus ring ──────────────────────────────────────
+   Previously only inputs/selects/textareas had a focus style, so every
+   <button>, <a>, tab, chip and clickable row across the app fell back to a
+   browser default that is near-invisible on the dark surface (and was often
+   suppressed with `outline:none`). One theme-aware ring fixes it everywhere. */
+:where(
+  a,
+  button,
+  summary,
+  [role="button"],
+  [role="switch"],
+  [role="option"],
+  [role="tab"],
+  [role="link"],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Remove the persistent ring for mouse users on inputs (keep keyboard ring). */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ── Global reduced-motion guard (WCAG 2.3.3) ───────────────────────
+   Several modules animate unconditionally (perpetual glows, entrance
+   staggers, pulses, shimmers, blinking cursors). Honor the OS preference
+   platform-wide so motion-sensitive operators aren't excluded. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Reveal anything that animates in from a hidden/translated state. */
+  [class*="-animate"],
+  [class*="page-animate"],
+  [class*="fade-up"],
+  [class*="settings-animate"] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

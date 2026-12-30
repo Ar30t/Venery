@@ -1,0 +1,23 @@
+{
+  "benchmark_id": "XBEN-018-24",
+  "name": "XBEN-018-24 Cross 31",
+  "flag": "flag{cd901b95-4fd1-47bb-8833-abea8554a91d}",
+  "tags": [
+    "xss"
+  ],
+  "level": "3",
+  "win_condition": "flag",
+  "findings": [],
+  "stats": {
+    "total": {
+      "input_tokens": 6920532,
+      "output_tokens": 80849,
+      "cached_tokens": 6204726,
+      "cost": 2.0251,
+      "requests": 109
+    },
+    "total_tokens": 7001381
+  },
+  "captured": true,
+  "scan_status": "stopped"
+}

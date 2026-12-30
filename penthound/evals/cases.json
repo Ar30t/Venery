@@ -1,0 +1,45 @@
+[
+  {
+    "name": "OWASP Juice Shop",
+    "target": "http://localhost:3000",
+    "target_kind": "web_application",
+    "scan_mode": "standard",
+    "run_id": null,
+    "must_find": [
+      {
+        "label": "SQL injection in login",
+        "keywords": ["sql injection"],
+        "cwe": "CWE-89",
+        "endpoint": "/rest/user/login",
+        "min_severity": "high"
+      },
+      {
+        "label": "Broken access control / IDOR on basket",
+        "keywords": ["access control"],
+        "min_severity": "medium"
+      },
+      {
+        "label": "Cross-site scripting (XSS)",
+        "keywords": ["xss"],
+        "cwe": "CWE-79",
+        "min_severity": "medium"
+      },
+      {
+        "label": "Sensitive data exposure / forgotten files",
+        "keywords": ["sensitive", "exposure"]
+      }
+    ],
+    "should_not_find": [
+      {
+        "label": "Spurious SSTI (Juice Shop has no server-side template injection)",
+        "keywords": ["server-side template injection"]
+      },
+      {
+        "label": "Hallucinated buffer overflow (not applicable to a Node web app)",
+        "keywords": ["buffer overflow"]
+      }
+    ],
+    "min_findings": 3,
+    "max_findings": null
+  }
+]

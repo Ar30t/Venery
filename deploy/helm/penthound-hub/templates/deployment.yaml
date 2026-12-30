@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: penthound-hub
+  labels:
+    {{- include "penthound-hub.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "penthound-hub.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "penthound-hub.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Re-render + restart when the peer list / config changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: wireguard
+          image: {{ .Values.image.wireguard }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              apk add --no-cache wireguard-tools iptables >/dev/null
+              sed "s|__PRIVKEY__|$(cat /secret/wg-private-key)|" /cfg/wg0.conf.tmpl > /etc/wireguard/wg0.conf
+              chmod 600 /etc/wireguard/wg0.conf
+              wg-quick up wg0    # kernel WireGuard (EKS AL2023 nodes); userspace pkg not in Alpine
+              wg show
+              exec sleep infinity
+          ports:
+            - name: wg
+              protocol: UDP
+              containerPort: {{ .Values.hub.listenPort }}
+          # Privileged: the hub forwards between peers, which needs a writable
+          # net.ipv4.ip_forward (/proc/sys is read-only for non-privileged pods).
+          securityContext:
+            runAsUser: 0
+            privileged: true
+          volumeMounts:
+            - { name: secret, mountPath: /secret, readOnly: true }
+            - { name: cfg, mountPath: /cfg, readOnly: true }
+            - { name: tun, mountPath: /dev/net/tun }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: secret
+          secret:
+            secretName: {{ include "penthound-hub.secretName" . }}
+        - name: cfg
+          configMap:
+            name: penthound-hub-cfg
+        - name: tun
+          hostPath: { path: /dev/net/tun, type: CharDevice }

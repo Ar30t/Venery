@@ -1,0 +1,213 @@
+{
+  "name": "Internal admin dashboard without MFA",
+  "summary": "A React single‑page application admin dashboard calling a Flask backend over the corporate network. Authentication uses only username/password with no MFA, session cookies are used, the backend service account has full read/write access to the production database and can directly trigger customer refunds, and application logs are not retained. Main risks are credential compromise, session hijacking, complete lack of audit trail, excessive privileges, and potential for injection attacks.",
+  "components": [
+    {
+      "name": "Admin",
+      "kind": "entity",
+      "description": "",
+      "zone": "Client Zone"
+    },
+    {
+      "name": "Admin Browser (React SPA)",
+      "kind": "process",
+      "description": "",
+      "zone": "Client Zone"
+    },
+    {
+      "name": "Flask Backend",
+      "kind": "process",
+      "description": "",
+      "zone": "Application Zone"
+    },
+    {
+      "name": "Production Database",
+      "kind": "store",
+      "description": "",
+      "zone": "Database Zone"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Client-to-Application Boundary",
+      "description": "Network boundary between the admin's workstation (running the React SPA) and the Flask backend server. Trust level changes from less trusted client-side execution to the server-side processing."
+    },
+    {
+      "name": "Application-to-Database Boundary",
+      "description": "Network boundary between the Flask backend and the production database server. The backend service account crosses this boundary with elevated database privileges."
+    }
+  ],
+  "data_flows": [
+    {
+      "source": "Admin",
+      "target": "Admin Browser (React SPA)",
+      "label": "User input (login credentials, admin commands)"
+    },
+    {
+      "source": "Admin Browser (React SPA)",
+      "target": "Flask Backend",
+      "label": "HTTPS requests (login, admin operations, refund triggers)"
+    },
+    {
+      "source": "Flask Backend",
+      "target": "Production Database",
+      "label": "SQL queries (data retrieval, updates, refund processing)"
+    }
+  ],
+  "threats": [
+    {
+      "stable_id": "fcef9e2f6f2913e6",
+      "title": "Weak Admin Authentication (No MFA)",
+      "component": "Flask Backend",
+      "stride": "Spoofing",
+      "description": "Admins authenticate using only username/password with no multi-factor authentication, making the login highly susceptible to credential theft.",
+      "attack_scenario": "An attacker obtains an admin's password through phishing, brute-force, or credential stuffing and logs into the dashboard with full privileges.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enforce multi-factor authentication for all admin accounts.",
+        "Enforce a strong password policy (minimum length, complexity, rotation).",
+        "Implement account lockout and rate limiting on login attempts."
+      ],
+      "penthound_testable": true,
+      "rationale": "Single-factor authentication significantly increases the probability of account takeover, and the impact is high because the admin can trigger customer refunds and access all production data."
+    },
+    {
+      "stable_id": "c9e0aed60e695137",
+      "title": "Session Hijacking via Cookie Theft",
+      "component": "Admin Browser (React SPA)",
+      "stride": "Information Disclosure",
+      "description": "The session cookie used for admin access may be transmitted without encryption (plain HTTP) and could be stolen via network sniffing or client-side attacks like XSS.",
+      "attack_scenario": "An attacker on the same corporate network captures an HTTP request containing the session cookie, or exploits a Cross‑Site Scripting vulnerability in the React app to exfiltrate the cookie, then uses it to impersonate the admin.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enforce HTTPS for all communication, setting the Secure flag on cookies.",
+        "Set the HttpOnly flag to prevent JavaScript access to the cookie.",
+        "Use the SameSite attribute to mitigate CSRF.",
+        "Implement a strong Content Security Policy (CSP) and XSS prevention measures in the React app."
+      ],
+      "penthound_testable": true,
+      "rationale": "A stolen session cookie grants full admin access without credentials. The impact is high, and the likelihood is medium due to the internal network environment and possible web vulnerabilities."
+    },
+    {
+      "stable_id": "2cec871ad23b928e",
+      "title": "Repudiation of Admin Actions due to No Audit Logs",
+      "component": "Flask Backend",
+      "stride": "Repudiation",
+      "description": "Application logs are not retained, so there is no record of admin activities, including sensitive operations like customer refunds.",
+      "attack_scenario": "A malicious admin triggers fraudulent refunds or modifies critical data and denies the action; without logs there is no proof or traceability.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enable comprehensive logging of all admin actions, including user ID, timestamp, action type, and affected records.",
+        "Store logs in a tamper-proof, centralized logging system.",
+        "Set up real-time alerts for high-risk activities such as refunds."
+      ],
+      "penthound_testable": false,
+      "rationale": "The complete absence of an audit trail means insider misuse cannot be detected or proven, leading to high financial and reputational impact."
+    },
+    {
+      "stable_id": "24b9e86c2ba5b17d",
+      "title": "Excessive Privilege of Service Account",
+      "component": "Flask Backend",
+      "stride": "Elevation of Privilege",
+      "description": "The backend service account holds full read/write access to the entire production database and can trigger customer refunds, violating the principle of least privilege.",
+      "attack_scenario": "If an attacker compromises the Flask backend (e.g., via SQL injection or remote code execution), they instantly gain full access to the production database and the ability to issue refunds, or a rogue admin abuses these capabilities directly.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Restrict the service account's database permissions to only the tables and operations necessary for admin dashboard functionality.",
+        "Isolate the refund functionality into a separate component with its own limited service account and require secondary approval.",
+        "Implement command-level authorization checks within the application."
+      ],
+      "penthound_testable": true,
+      "rationale": "Excessive privileges greatly increase the blast radius of any compromise. The impact is high, and the likelihood is medium because backend vulnerabilities or insider abuse remain plausible."
+    },
+    {
+      "stable_id": "0ffe1b65c4f9f8b5",
+      "title": "Cross‑Site Scripting (XSS) in React Dashboard",
+      "component": "Admin Browser (React SPA)",
+      "stride": "Information Disclosure",
+      "description": "A Cross‑Site Scripting vulnerability in the React dashboard would allow an attacker to inject malicious scripts to steal session cookies, capture keystrokes, or perform unauthorized actions on behalf of the admin.",
+      "attack_scenario": "An attacker finds an input field that renders unsanitized data (e.g., a reflected parameter or stored XSS via a misconfigured backend) and crafts a link that, when clicked by an admin, executes JavaScript to exfiltrate the session token.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Apply robust output encoding and sanitization in the React app; avoid dangerouslySetInnerHTML.",
+        "Deploy a strict Content Security Policy that prevents inline scripts and restricts script sources.",
+        "Conduct regular penetration testing and use automated XSS scanners."
+      ],
+      "penthound_testable": true,
+      "rationale": "XSS remains a common web vulnerability. A successful XSS attack on an admin interface leads directly to session compromise and full system access."
+    },
+    {
+      "stable_id": "d9e0bdc985e475f5",
+      "title": "Lack of Transport Encryption for Internal Communication",
+      "component": "Admin Browser (React SPA) to Flask Backend",
+      "stride": "Information Disclosure",
+      "description": "Traffic between the admin browser and the Flask backend may travel over the corporate network without TLS, exposing login credentials, session tokens, and sensitive data to eavesdropping or manipulation.",
+      "attack_scenario": "An adversary with network access (e.g., a compromised workstation or an internal attacker) uses ARP spoofing or passive sniffing to capture HTTP traffic and extracts credentials or session cookies.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Mandate HTTPS with valid certificates for all internal web traffic.",
+        "Enforce strict transport security (HSTS).",
+        "Segment the corporate network and implement port‑based access controls to limit network‑level attack surface."
+      ],
+      "penthound_testable": true,
+      "rationale": "Unencrypted internal traffic exposes high‑value authentication material to any attacker who gains network foothold. The impact is high, and the likelihood is medium in a typical internal network."
+    },
+    {
+      "stable_id": "0ca3bef7c8bbd306",
+      "title": "SQL Injection in Admin API",
+      "component": "Flask Backend",
+      "stride": "Tampering",
+      "description": "Database queries constructed with unsanitized user input could allow SQL injection, enabling an attacker to read or modify any data in the production database.",
+      "attack_scenario": "An attacker, potentially already authenticated as an admin, supplies malicious SQL fragments in a search field or API parameter to extract customer records, alter data, or bypass application logic.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "high",
+      "mitigations": [
+        "Use parameterized queries or an ORM that safely escapes inputs.",
+        "Apply strict input validation and whitelisting on all user‑supplied data.",
+        "Run regular security scans and code reviews focused on injection vulnerabilities."
+      ],
+      "penthound_testable": true,
+      "rationale": "Although modern frameworks reduce the likelihood, SQL injection remains a high‑impact threat because it can compromise the entire database even if other controls are in place."
+    },
+    {
+      "stable_id": "afd272146ce6d861",
+      "title": "Remote Code Execution via Backend Vulnerability",
+      "component": "Flask Backend",
+      "stride": "Elevation of Privilege",
+      "description": "A vulnerability such as OS command injection or insecure deserialization could allow an attacker to execute arbitrary code on the backend server, gaining full control under the context of the highly privileged service account.",
+      "attack_scenario": "An attacker exploits a Flask endpoint that unsafely processes user input (e.g., a file upload, a shell command parameter) to run a reverse shell or execute malicious commands, completely compromising the server.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "critical",
+      "mitigations": [
+        "Avoid using dangerous functions that evaluate user input (e.g., subprocess calls with shell=True).",
+        "Apply strict input validation and use safe serialization methods.",
+        "Keep all Python packages and Flask extensions up to date with security patches."
+      ],
+      "penthound_testable": true,
+      "rationale": "Although less likely in a modern Flask application, successful code execution would give an attacker full database access and the ability to trigger refunds, resulting in the highest possible impact."
+    }
+  ],
+  "asset_id": null
+}

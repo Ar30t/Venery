@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: venery
+
+resources:
+  - namespace.yaml
+  - priorityclass.yaml
+  - configmap.yaml
+  # Secret is created out-of-band (see secret.example.yaml); never store real secrets in git.
+  # penthound-data is now EFS (regional/RWX) — see pvc.yaml. The old EBS static PV
+  # (pv-penthound-data.yaml) was removed; the old EBS PVC is kept out-of-band as a backup.
+  - pvc.yaml
+  - serviceaccount.yaml
+  - rbac.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - pdb.yaml
+
+commonLabels:
+  app.kubernetes.io/name: penthound
+  app.kubernetes.io/part-of: penthound

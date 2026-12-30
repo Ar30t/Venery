@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: penthound-web
+data:
+  PENTHOUND_WEB_HOST: "0.0.0.0"
+  PENTHOUND_WEB_PORT: "8080"
+  PENTHOUND_RUNTIME_BACKEND: "kubernetes"
+  # Tag is pinned to an immutable per-build tag by scripts/build-push.sh.
+  PENTHOUND_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/penthound:sandbox-74054ec"
+  PENTHOUND_K8S_NAMESPACE: "venery"
+  PENTHOUND_K8S_SANDBOX_SERVICE_ACCOUNT: "penthound-sandbox"
+  # Pin per-scan sandbox pods to the dev-venery node group (key=value, comma-separated
+  # for multiple). Matches the web Deployment's nodeSelector.
+  PENTHOUND_K8S_NODE_SELECTOR: "eks.amazonaws.com/nodegroup=dev-venery"
+  PENTHOUND_DATA_DIR: "/data"
+  # Resume interrupted scans after a control-plane restart when the sandbox pod
+  # survived (rehydrate agent graph + reattach sandbox) instead of failing them.
+  # Kill-switch: set to "false" to revert to fail-on-restart.
+  PENTHOUND_RESUME_SCANS: "true"
+  # Minimum seconds between per-iteration resume checkpoints (structural/waiting/
+  # terminal changes always checkpoint immediately). Bounds checkpoint write volume.
+  PENTHOUND_CHECKPOINT_MIN_INTERVAL_S: "10"
+  PENTHOUND_SANDBOX_EXECUTION_TIMEOUT: "120"
+  PENTHOUND_SANDBOX_CONNECT_TIMEOUT: "100"
+  PENTHOUND_DISABLE_BROWSER: "false"
+  # Lymer reconciliation verifier. On a re-model, an LLM verifier semantically
+  # matches each new threat to the prior register so a reworded duplicate keeps its
+  # identity + triage (no diff churn) and a non-threat is flagged. Default ON; set
+  # RECONCILE to "false" to disable. DROP_INVALID="true" removes flagged threats
+  # instead of keeping+flagging them (recall-first default keeps them).
+  PENTHOUND_LYMER_RECONCILE: "true"
+  PENTHOUND_LYMER_RECONCILE_DROP_INVALID: "false"
+  # DefectDojo is configured entirely in the UI and persists to the EFS-backed
+  # cli-config.json. Do NOT pin PENTHOUND_DEFECTDOJO_* here: any key set in this
+  # ConfigMap is injected via envFrom and SHADOWS the UI-saved value on redeploy
+  # (Config.apply_saved only loads the file for keys not already in the env), so the
+  # integration silently reverts (e.g. ENABLED 1 -> 0). The code default is "0"
+  # (off) when unset, so omitting these keeps it off until enabled in the UI.
+  #   PENTHOUND_DEFECTDOJO_ENABLED / _URL / _PRODUCT_ID / _ENGAGEMENT_ID / _API_KEY

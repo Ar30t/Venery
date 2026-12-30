@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Public JWT API over Postgres",
+    "recall": 1.0,
+    "precision": 1.0
+  },
+  {
+    "name": "Internal admin dashboard without MFA",
+    "recall": 1.0,
+    "precision": 1.0
+  },
+  {
+    "name": "Serverless cloud data pipeline",
+    "recall": 1.0,
+    "precision": 1.0
+  },
+  {
+    "name": "Consumer mobile app with backend API",
+    "recall": 1.0,
+    "precision": 1.0
+  },
+  {
+    "name": "Multi-tenant B2B SaaS",
+    "recall": 1.0,
+    "precision": 1.0
+  },
+  {
+    "name": "CI/CD pipeline and supply chain",
+    "recall": 0.75,
+    "precision": 1.0
+  },
+  {
+    "name": "Microservices over an internal mesh",
+    "recall": 1.0,
+    "precision": 1.0
+  }
+]

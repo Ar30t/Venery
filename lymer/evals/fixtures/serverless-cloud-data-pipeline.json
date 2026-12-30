@@ -1,0 +1,314 @@
+{
+  "name": "Serverless cloud data pipeline",
+  "summary": "A serverless data pipeline ingests raw events from S3, transforms them via Lambda, and persists results to DynamoDB and a second S3 bucket. A nightly Glue job loads the processed data into Redshift for analysts. The main risk themes are over-privileged IAM roles, lack of access review, and potential data leakage through broad S3 permissions.",
+  "components": [
+    {
+      "name": "Raw S3 Bucket",
+      "kind": "store",
+      "description": "",
+      "zone": "Data"
+    },
+    {
+      "name": "Ingestion Lambda",
+      "kind": "process",
+      "description": "",
+      "zone": "Application"
+    },
+    {
+      "name": "DynamoDB Table",
+      "kind": "store",
+      "description": "",
+      "zone": "Data"
+    },
+    {
+      "name": "Processed S3 Bucket",
+      "kind": "store",
+      "description": "",
+      "zone": "Data"
+    },
+    {
+      "name": "KMS",
+      "kind": "process",
+      "description": "",
+      "zone": "Data"
+    },
+    {
+      "name": "Glue Job",
+      "kind": "process",
+      "description": "",
+      "zone": "Application"
+    },
+    {
+      "name": "Redshift Warehouse",
+      "kind": "store",
+      "description": "",
+      "zone": "Data"
+    },
+    {
+      "name": "Analyst",
+      "kind": "entity",
+      "description": "",
+      "zone": "User"
+    },
+    {
+      "name": "Event Producer",
+      "kind": "entity",
+      "description": "",
+      "zone": "Internet"
+    },
+    {
+      "name": "AWS Console Admin",
+      "kind": "entity",
+      "description": "",
+      "zone": "Management"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Internet to Application",
+      "description": "Boundary where events cross from external producers into the AWS account via S3"
+    },
+    {
+      "name": "Application to Data",
+      "description": "Boundary between compute (Lambda, Glue) and storage (S3, DynamoDB, Redshift)"
+    },
+    {
+      "name": "Data to User",
+      "description": "Boundary where analysts access Redshift data"
+    },
+    {
+      "name": "Management to Application/Data",
+      "description": "Boundary where console admins configure IAM roles and bucket policies"
+    }
+  ],
+  "data_flows": [
+    {
+      "source": "Event Producer",
+      "target": "Raw S3 Bucket",
+      "label": "Raw events uploaded"
+    },
+    {
+      "source": "Raw S3 Bucket",
+      "target": "Ingestion Lambda",
+      "label": "S3 event notification triggers Lambda"
+    },
+    {
+      "source": "Ingestion Lambda",
+      "target": "DynamoDB Table",
+      "label": "Transformed records written"
+    },
+    {
+      "source": "Ingestion Lambda",
+      "target": "Processed S3 Bucket",
+      "label": "Transformed objects written"
+    },
+    {
+      "source": "Ingestion Lambda",
+      "target": "KMS",
+      "label": "Encrypt/decrypt data at rest"
+    },
+    {
+      "source": "Processed S3 Bucket",
+      "target": "Glue Job",
+      "label": "Glue reads processed objects"
+    },
+    {
+      "source": "Glue Job",
+      "target": "Redshift Warehouse",
+      "label": "Data loaded into Redshift"
+    },
+    {
+      "source": "Analyst",
+      "target": "Redshift Warehouse",
+      "label": "Query warehouse"
+    },
+    {
+      "source": "AWS Console Admin",
+      "target": "Ingestion Lambda",
+      "label": "Manages IAM role"
+    },
+    {
+      "source": "AWS Console Admin",
+      "target": "Raw S3 Bucket",
+      "label": "Manages bucket policy"
+    },
+    {
+      "source": "AWS Console Admin",
+      "target": "Processed S3 Bucket",
+      "label": "Manages bucket policy"
+    }
+  ],
+  "threats": [
+    {
+      "stable_id": "30519813bb83ac88",
+      "title": "Over-privileged Lambda IAM role enables cross-bucket data access",
+      "component": "Ingestion Lambda",
+      "stride": "Elevation of Privilege",
+      "description": "The Lambda execution role has broad S3 permissions beyond the required buckets. If the function is compromised or misconfigured, an attacker can read/write arbitrary S3 objects in the account.",
+      "attack_scenario": "An attacker injects a malicious event payload that causes the Lambda to enumerate and exfiltrate data from other S3 buckets using its over-privileged role.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Scope the Lambda IAM role to only the specific raw and processed S3 bucket ARNs using resource-level permissions.",
+        "Apply a deny-by-default policy with an explicit allow list for required actions.",
+        "Use IAM Access Analyzer to validate the role's effective permissions."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood medium due to event-driven nature and potential for injection; impact high because broad S3 access could expose all account data."
+    },
+    {
+      "stable_id": "fdc47945c2c72c93",
+      "title": "S3 bucket policy misconfiguration allows public read access",
+      "component": "Raw S3 Bucket",
+      "stride": "Information Disclosure",
+      "description": "Bucket policies are managed by hand in the console with no review. A misconfigured policy could grant public or anonymous read access, exposing raw events.",
+      "attack_scenario": "An attacker uses S3 enumeration tools to discover the bucket and reads raw event data without authentication.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement a bucket policy that explicitly denies public access (Block Public Access setting).",
+        "Use AWS Config to monitor for `s3-bucket-public-read-prohibited`.",
+        "Require infrastructure-as-code (CloudFormation/Terraform) with peer review for all bucket policy changes."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood medium due to manual console changes; impact high because raw data could contain sensitive events."
+    },
+    {
+      "stable_id": "7eb21e3150567167",
+      "title": "Event injection into Lambda via malicious S3 object",
+      "component": "Ingestion Lambda",
+      "stride": "Tampering",
+      "description": "The Lambda transforms raw events without input validation. A maliciously crafted event payload could cause the Lambda to write corrupted data downstream or exploit parsing logic.",
+      "attack_scenario": "An attacker uploads a specially crafted JSON/XML file to the raw S3 bucket that triggers a buffer overflow, code injection, or schema poisoning in the Lambda, corrupting the DynamoDB table.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement strict input validation and schema enforcement in the Lambda handler.",
+        "Use a sandboxed parsing library with bounded memory and timeouts.",
+        "Apply pre-processing checks like file size limits and content-type verification."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood medium because event-driven functions are common injection targets; impact high because corrupted data could propagate to analytics and mislead decisions."
+    },
+    {
+      "stable_id": "9b6a5fb67df3ce9e",
+      "title": "Analyst exfiltrates Redshift data without detection",
+      "component": "Redshift Warehouse",
+      "stride": "Information Disclosure",
+      "description": "Analysts with direct query access could extract large volumes of data without auditing. No mention of data loss prevention or query logging.",
+      "attack_scenario": "A malicious insider runs `UNLOAD` to export Redshift data to an external S3 bucket they control, bypassing monitoring.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Enable Redshift audit logging to CloudTrail for all queries, including UNLOAD.",
+        "Restrict UNLOAD permissions to a dedicated service role, not individual analysts.",
+        "Implement data classification and tag sensitive columns for monitoring."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood medium because insider threats are common in analytics; impact high because Redshift holds aggregated, potentially sensitive data."
+    },
+    {
+      "stable_id": "848017a52cb3fbfc",
+      "title": "Manual IAM role management leads to privilege creep",
+      "component": "AWS Console Admin",
+      "stride": "Elevation of Privilege",
+      "description": "IAM roles are managed by hand in the console with no review process. Over time, roles accumulate excessive permissions, increasing blast radius of any compromise.",
+      "attack_scenario": "An admin inadvertently attaches an admin policy to the Lambda role while troubleshooting, which is never revoked, allowing full account takeover if the Lambda is compromised.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "critical",
+      "mitigations": [
+        "Enforce IAM role changes through infrastructure-as-code with mandatory peer review.",
+        "Use IAM Access Analyzer to continuously monitor for unused permissions.",
+        "Implement permission boundaries to limit maximum role privileges."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood medium because manual changes are error-prone; impact critical because an over-privileged role could lead to full account compromise."
+    },
+    {
+      "stable_id": "2638ecd5cda2c1cc",
+      "title": "Unencrypted data at rest in DynamoDB",
+      "component": "DynamoDB Table",
+      "stride": "Information Disclosure",
+      "description": "The description states data at rest is encrypted with KMS, but DynamoDB tables may not have encryption enabled by default. If not configured, stored records are unencrypted.",
+      "attack_scenario": "An attacker with physical access to AWS infrastructure or a compromised AWS insider accesses DynamoDB storage volumes and reads plaintext records.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Enable DynamoDB encryption at rest using a KMS customer-managed key.",
+        "Audit table configuration via AWS Config rule `dynamodb-table-encryption-enabled`."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood low because physical access is rare; impact high due to data sensitivity. Severity medium because it's a configuration gap, not an active exploit path."
+    },
+    {
+      "stable_id": "3180fc91ab7dfbfe",
+      "title": "Lack of logging on Lambda data access prevents repudiation",
+      "component": "Ingestion Lambda",
+      "stride": "Repudiation",
+      "description": "Without detailed logging of what data the Lambda reads and writes, an attacker or rogue insider could modify or exfiltrate data and deny the action.",
+      "attack_scenario": "A compromised Lambda function silently exfiltrates data to an external endpoint, and the absence of S3 access logs or Lambda execution logs prevents tracing the action.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Enable S3 server access logs on both raw and processed buckets.",
+        "Enable AWS CloudTrail data events for S3 object-level API calls.",
+        "Emit structured application logs from Lambda including request IDs and object keys processed."
+      ],
+      "penthound_testable": false,
+      "rationale": "Likelihood medium because logging is often overlooked; impact medium because it hinders incident response rather than directly causing data loss."
+    },
+    {
+      "stable_id": "151e58930252a63a",
+      "title": "Glue job reads from over-permissive processed bucket",
+      "component": "Glue Job",
+      "stride": "Elevation of Privilege",
+      "description": "The Glue job's IAM role may have broader S3 read permissions than necessary. If the Glue script is altered or the role compromised, it could access other buckets.",
+      "attack_scenario": "An attacker modifies the Glue job script (via code injection or misconfigured CI/CD) to read from additional S3 buckets and load them into Redshift.",
+      "likelihood": "low",
+      "impact": "high",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Scope the Glue job IAM role to only the specific processed bucket ARN.",
+        "Use Glue job bookmarks and versioning to detect unauthorized script changes.",
+        "Implement code review for Glue script modifications."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood low because Glue job modification requires additional access; impact high because it could lead to data leakage into Redshift."
+    },
+    {
+      "stable_id": "33a6a1ccedb3e17e",
+      "title": "Denial of Service via large event flood",
+      "component": "Ingestion Lambda",
+      "stride": "Denial of Service",
+      "description": "An attacker could flood the raw S3 bucket with a massive number of events, exhausting Lambda concurrency limits and causing processing delays or failures.",
+      "attack_scenario": "An attacker with access to the event producer endpoint uploads millions of objects in a short period, causing Lambda throttling and DynamoDB write capacity exhaustion.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Set S3 event notification to a queue (SQS) with a concurrency-controlled Lambda consumer.",
+        "Configure Lambda reserved concurrency to protect downstream services.",
+        "Implement rate limiting on the event producer side."
+      ],
+      "penthound_testable": true,
+      "rationale": "Likelihood medium because event-driven systems are susceptible to volumetric attacks; impact medium because it causes temporary disruption, not permanent data loss."
+    }
+  ],
+  "asset_id": null
+}

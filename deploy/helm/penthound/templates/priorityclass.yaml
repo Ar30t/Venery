@@ -1,0 +1,15 @@
+{{- if .Values.priorityClass.create }}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ .Values.priorityClass.name }}
+  labels:
+    {{- include "penthound.commonLabels" . | nindent 4 }}
+# High, but well below system-cluster-critical (2000000000) so it never competes with
+# cluster-critical add-ons. Lets the stateful control plane preempt lower-priority pods
+# under node pressure rather than being evicted (which would drop a running scan).
+value: {{ .Values.priorityClass.value }}
+preemptionPolicy: PreemptLowerPriority
+globalDefault: false
+description: "Penthound control plane (web) — stateful, runs in-process scans. Schedule above default workloads."
+{{- end }}

@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "penthound-connector.fullname" . }}-cfg
+  labels:
+    {{- include "penthound-connector.labels" . | nindent 4 }}
+data:
+  # Rendered at pod start with the private key spliced in (kept out of the ConfigMap).
+  # PostUp enforces the HARD egress scope: only scope.targetCidrs are forwarded wg0->eth0;
+  # everything else from the tunnel is dropped. eth0->wg0 return is conntrack-limited.
+  wg0.conf.tmpl: |
+    [Interface]
+    Address = {{ .Values.connector.overlayAddress }}
+    PrivateKey = __PRIVKEY__
+    PostUp = sysctl -w net.ipv4.ip_forward=1
+    PostUp = iptables -A FORWARD -i eth0 -o wg0 -m state --state ESTABLISHED,RELATED -j ACCEPT
+    {{- range .Values.scope.targetCidrs }}
+    PostUp = iptables -A FORWARD -i wg0 -o eth0 -d {{ . }} -j ACCEPT
+    {{- end }}
+    PostUp = iptables -A FORWARD -i wg0 -o eth0 -j DROP
+    PostUp = iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
+    [Peer]
+    PublicKey = {{ required "hub.publicKey is required" .Values.hub.publicKey }}
+    Endpoint = {{ required "hub.endpoint is required" .Values.hub.endpoint }}
+    AllowedIPs = {{ .Values.scope.overlayCidr }}
+    PersistentKeepalive = 25
+
+  registrar.sh: |
+    #!/bin/sh
+    set -eu
+    apk add --no-cache wireguard-tools curl >/dev/null
+    NAME="{{ required "connector.name is required" .Values.connector.name }}"
+    CP="{{ required "controlPlane.url is required" .Values.controlPlane.url }}"
+    PUB="$(wg pubkey < /secret/wg-private-key)"
+    # Register the pubkey against the admin-provisioned record; retry until reachable.
+    until curl -sf -X POST "$CP/api/connectors/$NAME/register" \
+        -H "X-API-Key: $(cat /secret/api-key)" -H 'content-type: application/json' \
+        -d "{\"wg_pubkey\":\"$PUB\",\"endpoint\":\"\"}" >/dev/null; do
+      echo "register failed; retrying in 10s"; sleep 10
+    done
+    echo "connector $NAME registered (pubkey $PUB)"
+    while true; do
+      sleep {{ .Values.controlPlane.heartbeatSeconds }}
+      curl -sf -X POST "$CP/api/connectors/$NAME/heartbeat" \
+        -H "X-API-Key: $(cat /secret/api-key)" >/dev/null || echo "heartbeat failed"
+    done

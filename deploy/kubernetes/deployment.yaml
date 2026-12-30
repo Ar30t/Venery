@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: penthound-web
+spec:
+  replicas: 1
+  # The data PVC (penthound-data) is ReadWriteOnce, so it can attach to only one node
+  # at a time. A RollingUpdate starts the replacement pod before the old one
+  # releases the volume → "Multi-Attach error" and the new pod hangs in
+  # ContainerCreating. Recreate terminates the old pod (releasing the EBS volume)
+  # before scheduling the new one. Required while this stays single-replica + RWO.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: penthound-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: penthound-web
+      annotations:
+        # Scans run in-process (in-memory worker thread), so an eviction loses the
+        # running scan. Tell the cluster autoscaler not to evict this pod during
+        # scale-down; reschedules should be rare and deliberate, not automatic.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: penthound-web
+      automountServiceAccountToken: true
+      priorityClassName: penthound-control-plane
+      # Pin the control plane to the dev-venery EKS managed node group.
+      nodeSelector:
+        eks.amazonaws.com/nodegroup: dev-venery
+      # Keep the stateful control plane off spot capacity — a spot reclaim would
+      # kill a running scan. Soft preference so pods never go unschedulable if only
+      # spot is available; change to requiredDuringSchedulingIgnoredDuringExecution
+      # to enforce. Both label keys are covered (EKS managed node groups + Karpenter).
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: eks.amazonaws.com/capacityType
+                    operator: In
+                    values: ["ON_DEMAND"]
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: karpenter.sh/capacity-type
+                    operator: In
+                    values: ["on-demand"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+      containers:
+        - name: web
+          # Tag is pinned to an immutable per-build tag by scripts/build-push.sh.
+          image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/penthound:web-74054ec
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: penthound-web
+            - secretRef:
+                name: penthound-web
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          workingDir: /app
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: penthound-data-efs

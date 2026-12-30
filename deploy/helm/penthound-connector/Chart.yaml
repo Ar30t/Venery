@@ -1,0 +1,10 @@
+apiVersion: v2
+name: penthound-connector
+description: >-
+  Penthound connector — an outbound-only egress relay deployed in a TARGET account so the
+  control plane's sandbox can reach that account's private targets. Dials a WireGuard hub
+  outbound (no inbound), NATs allowlisted target CIDRs, and registers/heartbeats with the
+  control plane's /api/connectors API.
+type: application
+version: 0.1.0
+appVersion: "0.3.7"

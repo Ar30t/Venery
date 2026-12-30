@@ -1,0 +1,43 @@
+# Penthound connector hub — deploy in cluster A (alongside the control plane).
+
+hub:
+  overlayAddress: 10.99.0.1/24  # the hub's WireGuard overlay IP
+  listenPort: 51820
+
+# UDP listener the connectors dial OUT to. internet-facing NLB by default; restrict
+# loadBalancerSourceRanges to the target accounts' egress IPs in production.
+service:
+  type: LoadBalancer
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+  loadBalancerSourceRanges: []  # e.g. ["<acctB-egress-ip>/32"]
+
+# Connector peers. One entry per registered connector — for now sourced from values
+# (a follow-on can reconcile these from the /api/connectors registry automatically).
+# overlayIp must be unique per connector; targetCidrs must match the connector's scope.
+peers: []
+#  - name: acct-b
+#    publicKey: "<connector-wg-pubkey>"
+#    overlayIp: 10.99.0.2
+#    targetCidrs: ["10.20.0.0/16"]
+
+# Hub private key. Prefer an out-of-band Secret (existingSecret with key wg-private-key);
+# inline only for dev. The hub's PUBLIC key is what each connector sets as hub.publicKey.
+existingSecret: ""
+wireguardPrivateKey: ""
+
+replicaCount: 1
+
+image:
+  wireguard: alpine:3.20
+  pullPolicy: IfNotPresent
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits:   { cpu: 500m, memory: 256Mi }
+
+labels:
+  squadName: security
+  applicationType: connector
+  serviceType: utility

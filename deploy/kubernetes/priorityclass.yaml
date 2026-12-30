@@ -1,0 +1,12 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: penthound-control-plane
+# High, but well below system-cluster-critical (2000000000) so it never competes
+# with cluster-critical add-ons. Schedules the stateful control plane above default
+# workloads and lets it preempt lower-priority pods under node pressure rather than
+# being the one evicted (which would drop a running scan).
+value: 1000000
+preemptionPolicy: PreemptLowerPriority
+globalDefault: false
+description: "Penthound control plane (web) — stateful, runs in-process scans. Schedule above default workloads."

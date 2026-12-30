@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: penthound-data-efs
+spec:
+  # EFS is regional (multi-AZ) and ReadWriteMany, so the pod can mount it from a node
+  # in ANY AZ — unlike a zonal EBS volume, which pins the pod to one AZ.
+  #
+  # efs-sc provisions an access point (provisioningMode: efs-ap) that stamps its own
+  # POSIX uid/gid on all I/O, so the non-root pod (runAsUser 65534) reads/writes fine.
+  #
+  # Single writer only: keep the Deployment at replicas=1. SQLite (venery.db) over
+  # NFS is safe with one writer but corrupts with concurrent writers.
+  #
+  # NOTE: efs-sc reclaimPolicy is Delete — deleting this PVC deletes its EFS data.
+  # The migration keeps the old EBS PVC (penthound-data) as a point-in-time backup.
+  storageClassName: efs-sc
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 20Gi # EFS is elastic; the request is a required formality, not a cap

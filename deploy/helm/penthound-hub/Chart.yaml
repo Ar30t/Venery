@@ -1,0 +1,9 @@
+apiVersion: v2
+name: penthound-hub
+description: >-
+  Penthound connector hub — the A-side WireGuard rendezvous that connectors (in target
+  accounts) dial into outbound. Terminates the tunnels and routes each connector's
+  allowlisted target CIDRs to its peer. Deploy alongside the control plane.
+type: application
+version: 0.1.0
+appVersion: "0.3.7"

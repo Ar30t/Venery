@@ -1,0 +1,28 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: penthound-sandbox-manager
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services"]
+    verbs: ["create", "delete", "get", "list", "watch"]
+  # `get` is required (not just `create`): the source-copy streams a tar into the
+  # sandbox via connect_get_namespaced_pod_exec, which is a GET websocket upgrade to
+  # pods/exec. Without `get`, copying a cloned repo into the sandbox 403s and the
+  # whitebox/github-repo scan ends up with an empty /workspace.
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: penthound-web-sandbox-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: penthound-sandbox-manager
+subjects:
+  - kind: ServiceAccount
+    name: penthound-web
+    namespace: venery

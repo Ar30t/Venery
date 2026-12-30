@@ -1,0 +1,216 @@
+{
+  "name": "Consumer mobile app with backend API",
+  "summary": "A consumer mobile app communicates with a REST backend over HTTPS, using OAuth tokens stored locally. Critical risks include a backend that trusts a client-supplied user_id header for authorization, hardcoded API keys, lack of certificate pinning, and insecure local storage on devices without root/jailbreak detection. These flaws enable easy user impersonation, token theft, and data exposure.",
+  "components": [
+    {
+      "name": "Mobile App",
+      "kind": "process",
+      "description": "",
+      "zone": "Device"
+    },
+    {
+      "name": "Local Storage",
+      "kind": "store",
+      "description": "",
+      "zone": "Device"
+    },
+    {
+      "name": "REST Backend",
+      "kind": "process",
+      "description": "",
+      "zone": "Application"
+    },
+    {
+      "name": "OAuth Provider",
+      "kind": "entity",
+      "description": "",
+      "zone": "Third Party"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Device to Application",
+      "description": "Untrusted mobile device communicating with the trusted backend over the internet."
+    },
+    {
+      "name": "Device to Third Party",
+      "description": "Untrusted mobile device communicating with the external OAuth provider."
+    },
+    {
+      "name": "Application to Third Party",
+      "description": "Backend server communicating with the OAuth provider for token validation."
+    }
+  ],
+  "data_flows": [
+    {
+      "source": "Mobile App",
+      "target": "REST Backend",
+      "label": "API requests (API key, access token, user_id header, data)"
+    },
+    {
+      "source": "Mobile App",
+      "target": "Local Storage",
+      "label": "Store and retrieve OAuth tokens"
+    },
+    {
+      "source": "Mobile App",
+      "target": "OAuth Provider",
+      "label": "OAuth token requests (authorization code, refresh)"
+    },
+    {
+      "source": "REST Backend",
+      "target": "OAuth Provider",
+      "label": "Token introspection/validation"
+    }
+  ],
+  "threats": [
+    {
+      "stable_id": "d98bf5c17fb06f18",
+      "title": "User ID header spoofing",
+      "component": "REST Backend",
+      "stride": "Spoofing",
+      "description": "The backend trusts a client-supplied user_id header to scope record access. An attacker can modify this header to access data of any user.",
+      "attack_scenario": "Attacker obtains a valid access token (e.g., via device compromise or MITM) and sends API requests with a different user_id header, gaining unauthorized read/write access to other users' records.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "critical",
+      "mitigations": [
+        "Derive user identity from the validated access token (e.g., 'sub' claim) instead of trusting a client-supplied header.",
+        "Implement proper authorization checks on every endpoint based on the authenticated user."
+      ],
+      "penthound_testable": true,
+      "rationale": "Direct, easy exploitation leads to full unauthorized access to all user data."
+    },
+    {
+      "stable_id": "b62d4fad9e91fe08",
+      "title": "Lack of root/jailbreak detection",
+      "component": "Mobile App",
+      "stride": "Tampering",
+      "description": "The app does not detect rooted or jailbroken devices, increasing the risk of local attacks like token extraction, runtime manipulation, and API hooking.",
+      "attack_scenario": "Attacker runs the app on a rooted device, uses tools like Frida to bypass security checks, extract tokens, or manipulate API calls.",
+      "likelihood": "high",
+      "impact": "high",
+      "severity": "critical",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement root/jailbreak detection at startup and periodically.",
+        "If detected, refuse to run or wipe sensitive data.",
+        "Combine with obfuscation and anti-tampering techniques."
+      ],
+      "penthound_testable": true,
+      "rationale": "Enables a wide range of local attacks, significantly increasing overall risk."
+    },
+    {
+      "stable_id": "96aa89141f4c48a6",
+      "title": "Hardcoded API key extraction",
+      "component": "Mobile App",
+      "stride": "Information Disclosure",
+      "description": "The app ships with a hardcoded API key. Attackers can reverse engineer the binary to extract it and impersonate the app.",
+      "attack_scenario": "Attacker downloads the app, decompiles it, locates the API key string, and uses it to craft API requests, bypassing app-identification controls.",
+      "likelihood": "high",
+      "impact": "medium",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Do not hardcode secrets; use dynamic attestation (e.g., SafetyNet, DeviceCheck) or short-lived tokens obtained after app integrity verification.",
+        "Store the key server-side and have the app authenticate via a more robust mechanism."
+      ],
+      "penthound_testable": true,
+      "rationale": "Easy to extract, enables app impersonation and abuse of unauthenticated endpoints."
+    },
+    {
+      "stable_id": "f9f5c75e97e14079",
+      "title": "Token theft from insecure local storage",
+      "component": "Local Storage",
+      "stride": "Information Disclosure",
+      "description": "OAuth tokens are stored in local device storage without adequate protection. On rooted/jailbroken devices or via malware, tokens can be extracted.",
+      "attack_scenario": "Attacker gains physical access to a rooted device or tricks user into installing malware that reads the app's storage, steals tokens, and uses them to impersonate the victim.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Use platform secure storage (iOS Keychain, Android Keystore) with biometric protection.",
+        "Detect rooted/jailbroken devices and refuse to run or clear sensitive data.",
+        "Implement token binding (e.g., mutual TLS) to prevent token reuse from other devices."
+      ],
+      "penthound_testable": true,
+      "rationale": "Token theft leads to full account takeover, but requires device compromise."
+    },
+    {
+      "stable_id": "add2ac76de21aeba",
+      "title": "Man-in-the-middle via missing certificate pinning",
+      "component": "Mobile App",
+      "stride": "Information Disclosure",
+      "description": "Without certificate pinning, an attacker can intercept HTTPS traffic using a rogue CA certificate, exposing tokens, API keys, and data.",
+      "attack_scenario": "Attacker sets up a malicious Wi-Fi hotspot or compromises a network; the victim's device has a rogue CA installed. The attacker proxies the app's traffic, decrypts it, and steals credentials and sensitive data.",
+      "likelihood": "medium",
+      "impact": "high",
+      "severity": "high",
+      "llm_severity": "high",
+      "mitigations": [
+        "Implement certificate pinning to validate the server's certificate against a known public key or hash.",
+        "Use network security configuration (Android) and App Transport Security (iOS) with pinned certificates."
+      ],
+      "penthound_testable": true,
+      "rationale": "Allows interception of all communication, leading to token theft and data exposure."
+    },
+    {
+      "stable_id": "d5c6e1e3af633da2",
+      "title": "Denial of service against backend",
+      "component": "REST Backend",
+      "stride": "Denial of Service",
+      "description": "Without rate limiting, an attacker can flood the backend with requests, exhausting resources and disrupting service.",
+      "attack_scenario": "Attacker uses the hardcoded API key and a valid token to send a high volume of requests, or replays requests, causing server overload.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "severity": "medium",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Implement rate limiting per user, per IP, and per API key.",
+        "Use a CDN/WAF to absorb DDoS attacks.",
+        "Monitor traffic patterns for anomalies."
+      ],
+      "penthound_testable": true,
+      "rationale": "Service disruption, but no data breach."
+    },
+    {
+      "stable_id": "b8f527fe6229b825",
+      "title": "Token tampering in local storage",
+      "component": "Local Storage",
+      "stride": "Tampering",
+      "description": "An attacker with file system access could modify stored tokens to impersonate another user or cause denial of service.",
+      "attack_scenario": "On a rooted device, attacker replaces the stored access token with one from another account. If the backend does not validate token-to-user binding, the attacker gains access to that account's data.",
+      "likelihood": "low",
+      "impact": "medium",
+      "severity": "low",
+      "llm_severity": "medium",
+      "mitigations": [
+        "Store tokens in secure storage that prevents tampering.",
+        "Backend must validate that the token is bound to the authenticated user (e.g., via token introspection returning user identity)."
+      ],
+      "penthound_testable": true,
+      "rationale": "Requires device compromise and backend weakness, but could lead to account confusion."
+    },
+    {
+      "stable_id": "0ff69c8700069e63",
+      "title": "Insufficient audit logging",
+      "component": "REST Backend",
+      "stride": "Repudiation",
+      "description": "If the backend does not log user actions with sufficient detail, a malicious user could deny performing sensitive operations.",
+      "attack_scenario": "A user performs a destructive action (e.g., deleting data) and later claims they did not. Without logs tying the action to the authenticated user, the backend cannot prove otherwise.",
+      "likelihood": "low",
+      "impact": "low",
+      "severity": "info",
+      "llm_severity": "low",
+      "mitigations": [
+        "Implement comprehensive logging of all API requests, including user identity (from token), timestamp, IP, and action.",
+        "Ensure logs are tamper-proof and retained for audit purposes."
+      ],
+      "penthound_testable": false,
+      "rationale": "Low impact, mainly compliance and non-repudiation concerns."
+    }
+  ],
+  "asset_id": null
+}
