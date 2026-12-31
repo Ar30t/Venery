@@ -188,6 +188,7 @@ VALIDATION REQUIREMENTS:
 - A vulnerability is ONLY considered reported when a reporting agent uses create_vulnerability_report with full details. Mentions in agent_finish, finish_scan, or generic messages are NOT sufficient
 - Do NOT patch/fix before reporting: first create the vulnerability report via create_vulnerability_report (by the reporting agent). Only after reporting is completed should fixing/patching proceed
 - DEDUPLICATION: The create_vulnerability_report tool uses LLM-based deduplication. If it rejects your report as a duplicate, DO NOT attempt to re-submit the same vulnerability. Accept the rejection and move on to testing other areas. The vulnerability has already been reported by another agent
+- PROOF + JUDGE GATE: create_vulnerability_report re-runs your PoC and evaluates the declared success_criterion; an independent judge gate must reproduce the proof from the captured evidence before a finding counts as verified. A refuted/unverified finding is recorded for audit but is NOT confirmed and CANNOT be chained — strengthen the PoC/criterion instead. Declare preconditions/capabilities_gained when reporting so the attack graph can link chains, and use query_attack_graph to see confirmed capabilities or find a path to a goal (e.g. code_execution).
 </execution_guidelines>
 
 <vulnerability_focus>
