@@ -173,7 +173,7 @@ RUN set -eux; \
         aarch64|arm64) TRUFFLEHOG_ARCH="linux_arm64" ;; \
         *) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;; \
     esac; \
-    TAG="$(curl -fsSL 'https://api.github.com/repos/trufflesecurity/trufflehog/releases?per_page=30' | jq -r '[.[] | select((.assets | length) > 0)] | .[0].tag_name')"; \
+    TAG="$(curl -fsSL -H 'Accept: application/json' 'https://github.com/trufflesecurity/trufflehog/releases/latest' | jq -r .tag_name)"; \
     VERSION="${TAG#v}"; \
     curl -fsSL "https://github.com/trufflesecurity/trufflehog/releases/download/${TAG}/trufflehog_${VERSION}_${TRUFFLEHOG_ARCH}.tar.gz" -o /tmp/trufflehog.tgz; \
     tar -xzf /tmp/trufflehog.tgz -C /tmp; \
@@ -186,7 +186,7 @@ RUN set -eux; \
         aarch64|arm64) GITLEAKS_ARCH="arm64" ;; \
         *) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;; \
     esac; \
-    TAG="$(curl -fsSL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | jq -r .tag_name)"; \
+    TAG="$(curl -fsSL -H 'Accept: application/json' https://github.com/gitleaks/gitleaks/releases/latest | jq -r .tag_name)"; \
     curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/${TAG}/gitleaks_${TAG#v}_linux_${GITLEAKS_ARCH}.tar.gz" -o /tmp/gitleaks.tgz; \
     tar -xzf /tmp/gitleaks.tgz -C /tmp; \
     install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks; \
